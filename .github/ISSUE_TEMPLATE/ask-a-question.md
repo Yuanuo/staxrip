@@ -1,10 +1,13 @@
----
 name: Ask a question
 about: Ask a question about StaxRip
 title: ''
-labels: question
+labels: ["question"]
 assignees: ''
-
----
-
-StaxRip usage questions can be asked here in the Issues section or in the [Discussions section](https://github.com/staxrip/staxrip/discussions).
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Ask your question
+      description: A clear and concise question, that provides enough information to answer it.
+    validations:
+      required: true
