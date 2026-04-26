@@ -4,6 +4,8 @@ Imports System.Drawing.Imaging
 Imports System.Globalization
 Imports System.Management.Automation
 Imports System.Management.Automation.Language
+Imports System.Management.Instrumentation
+Imports System.Reflection
 Imports System.Runtime.ExceptionServices
 Imports System.Runtime.Serialization.Formatters.Binary
 Imports System.Security.Principal
@@ -43,6 +45,43 @@ Public Class GlobalClass
             _isAppStart = value
         End Set
     End Property
+
+    Private _isRunningUnderWine As Boolean?
+
+    ReadOnly Property IsRunningUnderWine As Boolean
+        Get
+            If Not _isRunningUnderWine.HasValue Then
+                Try
+                    Using wineKey As RegistryKey = Registry.CurrentUser.OpenSubKey("Software\Wine")
+                        If wineKey IsNot Nothing Then
+                            _isRunningUnderWine = True
+                        Else
+                            _isRunningUnderWine = False
+                        End If
+                    End Using
+                Catch ex As Exception
+                    _isRunningUnderWine = False
+                End Try
+            End If
+
+            Return _isRunningUnderWine.Value
+        End Get
+    End Property
+
+    Private _isSupporterRelease As Boolean?
+
+    ReadOnly Property IsSupporterRelease As Boolean
+        Get
+            If Not _isSupporterRelease.HasValue Then
+                Dim ass = Assembly.GetExecutingAssembly()
+                Dim currentVersion = ass.GetName().Version
+                _isSupporterRelease = (currentVersion.Minor Mod 2) = 1
+            End If
+
+            Return _isSupporterRelease.Value
+        End Get
+    End Property
+
 
     Event AfterJobAdded()
     Event AfterJobFailed()
@@ -120,8 +159,12 @@ Public Class GlobalClass
         Try
             Dim formatter As New BinaryFormatter
 
-            Using stream As New FileStream(AudioProfilesFile, FileMode.Create, FileAccess.Write, FileShare.None)
-                formatter.Serialize(stream, s.AudioProfiles)
+            Using mutex As New Mutex(False, "staxrip audio profiles file")
+                mutex.WaitOne()
+                Using stream As New FileStream(AudioProfilesFile, FileMode.Create, FileAccess.Write, FileShare.None)
+                    formatter.Serialize(stream, s.AudioProfiles)
+                End Using
+                mutex.ReleaseMutex()
             End Using
         Catch ex As Exception
             g.ShowException(ex)
@@ -136,8 +179,12 @@ Public Class GlobalClass
             Dim formatter As New BinaryFormatter
             Dim audioProfiles As List(Of AudioProfile)
 
-            Using stream As New FileStream(AudioProfilesFile, FileMode.Open, FileAccess.Read, FileShare.None)
-                audioProfiles = DirectCast(formatter.Deserialize(stream), List(Of AudioProfile))
+            Using mutex As New Mutex(False, "staxrip audio profiles file")
+                mutex.WaitOne()
+                Using stream As New FileStream(AudioProfilesFile, FileMode.Open, FileAccess.Read, FileShare.Read)
+                    audioProfiles = DirectCast(formatter.Deserialize(stream), List(Of AudioProfile))
+                End Using
+                mutex.ReleaseMutex()
             End Using
 
             s.AudioProfiles = audioProfiles
@@ -167,8 +214,12 @@ Public Class GlobalClass
         Try
             Dim formatter As New BinaryFormatter
 
-            Using stream As New FileStream(VideoEncoderProfilesFile, FileMode.Create, FileAccess.Write, FileShare.None)
-                formatter.Serialize(stream, s.VideoEncoderProfiles)
+            Using mutex As New Mutex(False, "staxrip video encoder profiles file")
+                mutex.WaitOne()
+                Using stream As New FileStream(VideoEncoderProfilesFile, FileMode.Create, FileAccess.Write, FileShare.None)
+                    formatter.Serialize(stream, s.VideoEncoderProfiles)
+                End Using
+                mutex.ReleaseMutex()
             End Using
         Catch ex As Exception
             g.ShowException(ex)
@@ -183,8 +234,12 @@ Public Class GlobalClass
             Dim formatter As New BinaryFormatter
             Dim videoEncoderProfiles As List(Of VideoEncoder)
 
-            Using stream As New FileStream(VideoEncoderProfilesFile, FileMode.Open, FileAccess.Read, FileShare.None)
-                videoEncoderProfiles = DirectCast(formatter.Deserialize(stream), List(Of VideoEncoder))
+            Using mutex As New Mutex(False, "staxrip video encoder profiles file")
+                mutex.WaitOne()
+                Using stream As New FileStream(VideoEncoderProfilesFile, FileMode.Open, FileAccess.Read, FileShare.Read)
+                    videoEncoderProfiles = DirectCast(formatter.Deserialize(stream), List(Of VideoEncoder))
+                End Using
+                mutex.ReleaseMutex()
             End Using
 
             s.VideoEncoderProfiles = videoEncoderProfiles
@@ -214,8 +269,12 @@ Public Class GlobalClass
         Try
             Dim formatter As New BinaryFormatter
 
-            Using stream As New FileStream(EventsFile, FileMode.Create, FileAccess.Write, FileShare.None)
-                formatter.Serialize(stream, s.EventCommands)
+            Using mutex As New Mutex(False, "staxrip events file")
+                mutex.WaitOne()
+                Using stream As New FileStream(EventsFile, FileMode.Create, FileAccess.Write, FileShare.None)
+                    formatter.Serialize(stream, s.EventCommands)
+                End Using
+                mutex.ReleaseMutex()
             End Using
         Catch ex As Exception
             g.ShowException(ex)
@@ -230,8 +289,12 @@ Public Class GlobalClass
             Dim formatter As New BinaryFormatter
             Dim events As List(Of EventCommand)
 
-            Using stream As New FileStream(EventsFile, FileMode.Open, FileAccess.Read, FileShare.None)
-                events = DirectCast(formatter.Deserialize(stream), List(Of EventCommand))
+            Using mutex As New Mutex(False, "staxrip events file")
+                mutex.WaitOne()
+                Using stream As New FileStream(EventsFile, FileMode.Open, FileAccess.Read, FileShare.Read)
+                    events = DirectCast(formatter.Deserialize(stream), List(Of EventCommand))
+                End Using
+                mutex.ReleaseMutex()
             End Using
 
             s.EventCommands = events
@@ -1148,8 +1211,9 @@ Public Class GlobalClass
             p.VideoEncoder.Muxer.Init()
         End If
 
-        p.VideoEncoder.OnStateChange(True)
         p.VideoEncoder.SetMetaData(p.LastOriginalSourceFile)
+        p.VideoEncoder.OnStateChange()
+        p.VideoEncoder.UpdateTargetFile(p.VideoEncoder.OverridesTargetFileName)
         MainForm.RecalcBitrate()
         MainForm.Assistant()
     End Sub
@@ -1411,7 +1475,7 @@ Public Class GlobalClass
                 proc.Header = "Indexing using ffmsindex"
                 proc.SkipString = "Indexing, please wait..."
                 proc.Project = proj
-                proc.Priority = ProcessPriorityClass.Normal
+                proc.Priority = s.ToolProcessPriority
                 proc.File = Path.Combine(Package.ffms2.Directory, "ffmsindex.exe")
                 proc.Arguments = If(indexAudio, "-t -1 ", "") + sourcePath.LongPathPrefix.Escape + " " + cachePath.LongPathPrefix.Escape
                 proc.Start()
@@ -1811,7 +1875,7 @@ Public Class GlobalClass
         ElseIf sides = AutoCropSideMode.Vertical Then
             cl = 0
             cr = 0
-        End If        
+        End If
 
         p.CropLeft = cl
         p.CropTop = ct
@@ -1836,7 +1900,7 @@ Public Class GlobalClass
             Dim sm = If(p.AutoCropDolbyVisionSideMode = AutoCropDolbyVisionSideMode.NoOverride, p.AutoCropSideMode, AutoCropSideMode.All)
             If p.AutoCropDolbyVisionSideMode = AutoCropDolbyVisionSideMode.Horizontal Then sm = AutoCropSideMode.Horizontal
             If p.AutoCropDolbyVisionSideMode = AutoCropDolbyVisionSideMode.Vertical Then sm = AutoCropSideMode.Vertical
-            SetCrop(c.Left, c.Top, c.Right, c.Bottom, sm, ForceOutputModDirection.Decrease, True)
+            SetCrop(c.Left, c.Top, c.Right, c.Bottom, sm, p.ForcedOutputModDirection, True)
         Else
             Using server = FrameServerFactory.Create(p.SourceScript.Path)
                 Dim info = server.Info

@@ -369,14 +369,6 @@ Public Class Package
         .IsIncluded = False,
         .HelpSwitch = "-h"})
 
-    Shared Property Vulkan As Package = Add(New Package With {
-        .Name = "Vulkan Runtime Library",
-        .Filename = "vulkan-1.dll",
-        .Location = IO.Path.Combine("Support", "Vulkan"),
-        .Description = "Vulkan Runtime Library.",
-        .VersionAllowAny = True,
-        .TreePath = "Runtimes"})
-
     Shared Property VisualCpp2010 As Package = Add(New Package With {
         .Name = "Visual C++ 2010",
         .Filename = "msvcp100.dll",
@@ -511,6 +503,15 @@ Public Class Package
         .WebURL = "https://forum.doom9.org/showthread.php?t=154971",
         .Description = "SmoothAdjust is a video filter plugin to make YUV adjustments.",
         .AvsFilterNames = {"SmoothTweak", "SmoothCurve", "SmoothCustom", "SmoothTools"}})
+
+    Shared Property EEDI3CL As Package = Add(New PluginPackage With {
+        .Name = "EEDI3CL",
+        .Filename = "eedi3cl.dll",
+        .HelpURL = "http://avisynth.nl/index.php/EEDI3",
+        .WebURL = "https://github.com/Asd-g/AviSynthPlus-EEDI3CL",
+        .DownloadURL = "https://github.com/Asd-g/AviSynthPlus-EEDI3CL/releases",
+        .Description = "EEDI3 OpenCL filter for AviSynth+.",
+        .AvsFilterNames = {"EEDI3CL"}})
 
     Shared Property EEDI3 As Package = Add(New PluginPackage With {
         .Name = "EEDI3",
@@ -662,6 +663,17 @@ Public Class Package
         .HelpURL = "https://github.com/BlueSwordM/svt-av1-psyex/blob/master/Docs/Parameters.md",
         .DownloadURL = "https://github.com/Patman86/SVT-AV1-Mod-by-Patman/releases",
         .RequiredFunc = Function() TypeOf p.VideoEncoder Is SvtAv1PsyexEnc,
+        .HelpSwitch = "--help",
+        .Description = "The Scalable Video Technology for AV1 with perceptual enhancements for psychovisually optimal AV1 encoding."})
+
+    Shared Property SvtAv1EncAppTritium As Package = Add(New Package With {
+        .Name = "SvtAv1EncApp (SVT-AV1-Tritium)",
+        .Location = IO.Path.Combine("Encoders", "SvtAv1EncApp-Tritium"),
+        .Filename = "SvtAv1EncApp.exe",
+        .WebURL = "https://github.com/Uranite/svt-av1-tritium",
+        .HelpURL = "https://github.com/Uranite/svt-av1-tritiumblob/master/Docs/Parameters.md",
+        .DownloadURL = "https://github.com/Patman86/SVT-AV1-Mod-by-Patman/releases",
+        .RequiredFunc = Function() TypeOf p.VideoEncoder Is SvtAv1TritiumEnc,
         .HelpSwitch = "--help",
         .Description = "The Scalable Video Technology for AV1 with perceptual enhancements for psychovisually optimal AV1 encoding."})
 
@@ -960,10 +972,20 @@ Public Class Package
     Shared Property QTGMC As Package = Add(New PluginPackage With {
         .Name = "QTGMC",
         .Filename = "QTGMC.avsi",
+        .Location = IO.Path.Combine("Plugins", "AVS", "QTGMC"),
         .WebURL = "http://avisynth.nl/index.php/QTGMC",
         .DownloadURL = "https://github.com/realfinder/AVS-Stuff/blob/Community/avs%202.6%20and%20up/QTGMC.avsi",
         .Description = "A very high quality deinterlacer with a range of features for both quality and convenience. These include a simple presets system, extensive noise processing capabilities, support for repair of progressive material, precision source matching, shutter speed simulation, etc. Originally based on TempGaussMC by Didée.",
         .AvsFilterNames = {"QTGMC"}})
+
+    Shared Property QTGMCplus As Package = Add(New PluginPackage With {
+        .Name = "QTGMC+",
+        .Filename = "QTGMC+.avsi",
+        .Location = IO.Path.Combine("Plugins", "AVS", "QTGMC"),
+        .WebURL = "http://avisynth.nl/index.php/QTGMC",
+        .DownloadURL = "https://github.com/Dogway/Avisynth-Scripts/blob/master/MIX%20mods/QTGMC%2B.avsi",
+        .Description = "A very high quality deinterlacer with a range of features for both quality and convenience. These include a simple presets system, extensive noise processing capabilities, support for repair of progressive material, precision source matching, shutter speed simulation, etc. Originally based on TempGaussMC by Didée.",
+        .AvsFilterNames = {"QTGMCp"}})
 
     Shared Property SMDegrain As Package = Add(New PluginPackage With {
         .Name = "SMDegrain",
@@ -1111,8 +1133,9 @@ Public Class Package
     Shared Property NNEDI3CL As Package = Add(New PluginPackage With {
         .Name = "NNEDI3CL",
         .Filename = "nnedi3cl.dll",
-        .WebURL = "http://avisynth.nl/index.php/NNEDI3CL",
-        .DownloadURL = "https://github.com/HomeOfVapourSynthEvolution/VapourSynth-NNEDI3CL",
+        .WebURL = "https://github.com/Asd-g/AviSynthPlus-NNEDI3CL",
+        .HelpURL = "http://avisynth.nl/index.php/NNEDI3CL",
+        .DownloadURL = "https://github.com/Asd-g/AviSynthPlus-NNEDI3CL/releases",
         .Description = "nnedi3 is an intra-field only deinterlacer. It takes a frame, throws away one field, and then interpolates the missing pixels using only information from the remaining field. It is also good for enlarging images by powers of two.",
         .AvsFilterNames = {"nnedi3cl"}})
 
@@ -1190,6 +1213,17 @@ Public Class Package
         .RequirementsFunc = Function() Cuda.IsSupported,
         .AvsFilterNames = {"EEDI2_CUDA", "EEDI2_CUDA_AA2", "EEDI2_CUDA_Enlarge2"},
         .VsFilterNames = {"eedi2cuda.aa2", "eedi2cuda.EEDI2", "eedi2cuda.Enlarge2"}})
+
+    Shared Property Vship As Package = Add(New PluginPackage With {
+        .Siblings = {"BM3DCPU vs", "BM3DCUDA vs"},
+        .Name = "Vship",
+        .Filename = If(OS.VideoControllers.Any(Function(x) x.ToUpper().Contains("NVIDIA")), "libvship_NVIDIA.dll", "libvship_AMD.dll"),
+        .Location = IO.Path.Combine("Plugins", "VS", "Vship"),
+        .Description = "A library for GPU-accelerated visual fidelity metrics, featuring SSIMULACRA2, Butteraugli and CVVDP.",
+        .WebURL = "https://codeberg.org/Line-fr/Vship",
+        .HelpURL = "https://codeberg.org/Line-fr/Vship/src/branch/main/README.md",
+        .DownloadURL = "https://codeberg.org/Line-fr/Vship/releases",
+        .VsFilterNames = {"vship.BUTTERAUGLI", "vship.CVVDP", "vship.SSIMULACRA2"}})
 
     Shared Property MCTemporalDenoise As Package = Add(New PluginPackage With {
         .Name = "MCTemporalDenoise",
@@ -2260,7 +2294,7 @@ Public Class Package
             .Description = "A ported AA-script from Avisynth.",
             .Location = IO.Path.Combine("Plugins", "VS", "Scripts"),
             .WebURL = "https://github.com/HomeOfVapourSynthEvolution/vsTAAmbk",
-            .VsFilterNames = {"taa.TAAmbk", "taa.vsTAAmbk"}})
+            .VsFilterNames = {"vsTAAmbk.TAAmbk", "vsTAAmbk.vsTAAmbk"}})
 
         Add(New PluginPackage With {
             .Name = "mvsfunc",
@@ -2401,9 +2435,11 @@ Public Class Package
         Add(New PluginPackage With {
             .Name = "fmtconv",
             .Filename = "fmtconv.dll",
+            .Location = IO.Path.Combine("Plugins", "Dual", "fmtconv"),
             .WebURL = "https://github.com/EleonoreMizo/fmtconv",
             .HelpFilename = IO.Path.Combine("doc", "fmtconv.html"),
             .Description = "Fmtconv is a format-conversion plug-in for the Vapoursynth video processing engine. It does resizing, bitdepth conversion with dithering and colorspace conversion.",
+            .AvsFilterNames = {"fmtc_bitdepth", "fmtc_convert", "fmtc_matrix", "fmtc_resample", "fmtc_transfer", "fmtc_primaries", "fmtc_matrix2020cl", "fmtc_nativetostack16", "fmtc_stack16tonative"},
             .VsFilterNames = {"fmtc.bitdepth", "fmtc.convert", "fmtc.matrix", "fmtc.resample", "fmtc.transfer", "fmtc.primaries", "fmtc.matrix2020cl", "fmtc.nativetostack16", "fmtc.stack16tonative"}})
 
         Add(New PluginPackage With {

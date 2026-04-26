@@ -26,6 +26,7 @@ Public Class ApplicationSettings
     Public CmdlVideoPresetsMP4 As String
     Public CmdlPresetsX264 As String
     Public CommandLineHighlighting As Boolean = True
+    Public CommandLinePresets As Dictionary(Of CommandLinePresetType, String)
     Public CommandLinePreviewMouseUpSearch As Boolean = True
     Public CommandLinePreviewViaCodeForm As Boolean = True
     Public CommandLinePreview As CommandLinePreview = CommandLinePreview.CodePreview
@@ -40,6 +41,7 @@ Public Class ApplicationSettings
     Public Demuxers As List(Of Demuxer)
     Public eac3toProfiles As List(Of eac3toProfile)
     Public EnableTooltips As Boolean
+    Public EncoderProcessPriority As ProcessPriorityClass = ProcessPriorityClass.BelowNormal
     Public ErrorMessageExtendedByErr As Boolean = False
     Public ErrorMessageTimeout As Integer = 120
     Public EventCommands As List(Of EventCommand)
@@ -73,12 +75,10 @@ Public Class ApplicationSettings
     Public PreventStandby As Boolean = True
     Public PreviewFormBorderStyle As FormBorderStyle = FormBorderStyle.Sizable
     Public PreviewSize As Integer = 70
-    Public ProcessPriority As ProcessPriorityClass = ProcessPriorityClass.BelowNormal
     Public ProgressHighlighting As Boolean = True
     Public ProgressHighlightingColorName As String = ThemeManager.DefaultProgressHighlightingColorName
     Public ProgressReformatting As Boolean = True
     Public ProjectsMruNum As Integer = 15
-    Public RecentFramePositions As List(Of String)
     Public RecentOptionsPage As String
     Public RecentProjects As List(Of String)
     Public ReverseVideoScrollDirection As Boolean
@@ -100,11 +100,9 @@ Public Class ApplicationSettings
     Public StartWithoutFocus As Boolean = False
     Public Storage As ObjectStorage
     Public StringDictionary As Dictionary(Of String, String)
-    Public StringList As List(Of String)
     Public TargetImageSizeMenu As String
     Public ThemeName As String = ThemeManager.DefaultThemeName
-    Public ThumbnailBackgroundColor As Color = Color.AliceBlue
-    Public UIFallback As Boolean = False
+    Public ToolProcessPriority As ProcessPriorityClass = ProcessPriorityClass.Normal
     Public UIScaleFactor As Single = 1.0F
     Public VapourSynthFilterPreferences As StringPairList
     Public VapourSynthMode As FrameServerMode
@@ -118,6 +116,7 @@ Public Class ApplicationSettings
     Public WriteDebugLog As Boolean
     Public X264QualityDefinitions As List(Of x264Control.QualityItem)
     Public X265QualityDefinitions As List(Of x265Control.QualityItem)
+    Public NVEncCQualityDefinitions As List(Of NVEncControl.QualityItem)
     Public SvtAv1EncAppQualityDefinitions As List(Of SvtAv1EncAppControl.QualityItem)
     Public VvencffappQualityDefinitions As List(Of VvencffappControl.QualityItem)
 
@@ -296,14 +295,6 @@ Public Class ApplicationSettings
             TargetImageSizeMenu = GetDefaultTargetImageSizeMenu()
         End If
 
-        If StringList Is Nothing Then
-            StringList = New List(Of String)
-        End If
-
-        If RecentFramePositions Is Nothing Then
-            RecentFramePositions = New List(Of String)
-        End If
-
         If Check(CustomMenuCrop, "Menu in crop dialog", 18) Then
             CustomMenuCrop = CropForm.GetDefaultMenuCrop
         End If
@@ -366,6 +357,17 @@ Public Class ApplicationSettings
 
         If Check(FilterSetupProfiles, "Filter Setup Profiles", 102) Then
             FilterSetupProfiles = VideoScript.GetDefaults
+        End If
+
+        If Check(CommandLinePresets, "Command Line Presets", 1) Then
+            CommandLinePresets = New Dictionary(Of CommandLinePresetType, String)() From {
+                {CommandLinePresetType.TargetFileNameOverride, "Quality = <if(%--crf_Z%; _CRF%--crf%; <if(%--quality_Z%; _Quality%--quality_T%; '')>)>"},
+                {CommandLinePresetType.Eac3to, CmdlPresetsEac3to},
+                {CommandLinePresetType.MuxerMkvGeneral, CmdlPresetsMKV},
+                {CommandLinePresetType.MuxerMP4General, CmdlPresetsMP4},
+                {CommandLinePresetType.MuxerMP4Video, CmdlVideoPresetsMP4},
+                {CommandLinePresetType.X264, CmdlPresetsX264}
+            }
         End If
 
         If LastSourceDir = "" Then

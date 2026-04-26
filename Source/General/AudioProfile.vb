@@ -783,7 +783,7 @@ Public Class GUIAudioProfile
         Params.Quality = quality
 
         Select Case codec
-            Case AudioCodec.DTS, AudioCodec.AC3, AudioCodec.EAC3
+            Case AudioCodec.DTS, AudioCodec.AC3, AudioCodec.AC4, AudioCodec.EAC3
                 Params.RateMode = AudioRateMode.CBR
             Case Else
                 Params.RateMode = AudioRateMode.VBR
@@ -1050,7 +1050,7 @@ Public Class GUIAudioProfile
     Function GetEncoder(gae As GuiAudioEncoder) As GuiAudioEncoder
         Select Case gae
             Case GuiAudioEncoder.deezy
-                If {AudioCodec.AC3, AudioCodec.EAC3}.Contains(Params.Codec) Then
+                If {AudioCodec.AC3, AudioCodec.AC4, AudioCodec.EAC3}.Contains(Params.Codec) Then
                     Return GuiAudioEncoder.deezy
                 End If
             Case GuiAudioEncoder.eac3to
@@ -1072,6 +1072,8 @@ Public Class GUIAudioProfile
             Case GuiAudioEncoder.Automatic
                 If Params.Codec = AudioCodec.AAC Then
                     Return GuiAudioEncoder.qaac
+                ElseIf Params.Codec = AudioCodec.AC4 Then
+                    Return GuiAudioEncoder.deezy
                 ElseIf Params.Codec = AudioCodec.Opus Then
                     Return GuiAudioEncoder.opusenc
                 End If
@@ -1111,6 +1113,8 @@ Public Class GUIAudioProfile
         Select Case Params.Codec
             Case AudioCodec.AC3
                 sb.Append(" encode dd")
+            Case AudioCodec.AC4
+                sb.Append(" encode ac4")
             Case AudioCodec.EAC3
                 Select Case Params.DeezyDdpMode
                     Case DeezyDdpMode.Ddp
@@ -1136,7 +1140,7 @@ Public Class GUIAudioProfile
         If Params.Codec = AudioCodec.EAC3 AndAlso Params.DeezyDdpMode = DeezyDdpMode.Atmos AndAlso Params.DeezyChannelsAtmos = DeezyChannelsAtmos._6 Then sb.Append($" --atmos-mode streaming")
         If Params.Codec = AudioCodec.EAC3 AndAlso Params.DeezyDdpMode = DeezyDdpMode.Atmos AndAlso Params.DeezyChannelsAtmos = DeezyChannelsAtmos._8 Then sb.Append($" --atmos-mode bluray")
         If ((Params.Codec = AudioCodec.AC3 AndAlso Params.DeezyChannelsDd = DeezyChannelsDd._2) OrElse (Params.Codec = AudioCodec.EAC3 AndAlso Params.DeezyDdpMode = DeezyDdpMode.Ddp AndAlso Params.DeezyChannelsDdp = DeezyChannelsDdp._2)) AndAlso Params.DeezyStereodownmix <> DeezyStereodownmix.Auto Then sb.Append($" --stereo-down-mix={Params.DeezyStereodownmix.ToString().ToLower()}")
-        If Params.DeezyDynamicrangecompression <> DeezyDrcLineMode.Music_Light Then sb.Append($" --drc-line-mode={Params.DeezyDynamicrangecompression.ToString().ToLower()}")
+        If Params.Codec <> AudioCodec.AC4 AndAlso Params.DeezyDynamicrangecompression <> DeezyDrcLineMode.Music_Light Then sb.Append($" --drc-line-mode={Params.DeezyDynamicrangecompression.ToString().ToLower()}")
         If Params.CustomSwitches <> "" Then sb.Append(" " + Params.CustomSwitches)
         If includePaths Then sb.Append($" --overwrite --output={GetOutputFile.LongPathPrefix.Escape} {File.Escape}")
 
@@ -1443,7 +1447,11 @@ Public Class GUIAudioProfile
 
         If Params.ChannelsMode <> ChannelsMode.Original OrElse Params.Codec = AudioCodec.Opus Then
             If Params.CenterOptimizedStereo AndAlso ((Params.Codec <> AudioCodec.Opus AndAlso Params.ChannelsMode = ChannelsMode._2) OrElse (Params.Codec = AudioCodec.Opus AndAlso Params.OpusencDownmix = OpusDownmix.Stereo)) Then
-                sb.Append(" -af ""pan=stereo|c0=c2+0.30*c0+0.30*c4|c1=c2+0.30*c1+0.30*c5""")
+                If SourceChannels = 8 Then
+                    sb.Append(" -af pan=stereo|c0=c2+0.30c0+0.30c4+0.30c6|c1=c2+0.30c1+0.30c5+0.30c7")
+                Else
+                    sb.Append(" -af pan=stereo|c0=c2+0.30*c0+0.30*c4|c1=c2+0.30*c1+0.30*c5")
+                End If
             Else
                 sb.Append(" -ac " & Channels)
             End If
@@ -1517,7 +1525,17 @@ Public Class GUIAudioProfile
                     sb.Append(" -c:a eac3")
                 End If
 
-                sb.Append(" -b:a " & If(Bitrate > 960, CInt(Bitrate) + 0.1, CInt(Bitrate)).ToInvariantString() & "k")
+                Dim br = Bitrate
+                Select Params.ffmpegSamplesPerFrame
+                    Case SamplesPerFrame.Auto
+                        br = If(Bitrate > 960, CInt(Bitrate) + 0.1, CInt(Bitrate))
+                    Case SamplesPerFrame._768
+                        br = CInt(Bitrate) + 0.1
+                    Case SamplesPerFrame._1536
+                        br = CInt(Bitrate)
+                End Select
+
+                sb.Append(" -b:a " & br.ToInvariantString() & "k")
             Case AudioCodec.DTS
                 If ExtractDTSCore Then
                     sb.Append(" -bsf:a dca_core -c:a copy")
@@ -1631,7 +1649,11 @@ Public Class GUIAudioProfile
 
         If Params.ChannelsMode <> ChannelsMode.Original OrElse Params.Codec = AudioCodec.Opus Then
             If Params.CenterOptimizedStereo AndAlso ((Params.Codec <> AudioCodec.Opus AndAlso Params.ChannelsMode = ChannelsMode._2) OrElse (Params.Codec = AudioCodec.Opus AndAlso Params.OpusencDownmix = OpusDownmix.Stereo)) Then
-                sb.Append(" -af pan=stereo|c0=c2+0.30*c0+0.30*c4|c1=c2+0.30*c1+0.30*c5")
+                If SourceChannels = 8 Then
+                    sb.Append(" -af pan=stereo|c0=c2+0.30c0+0.30c4+0.30c6|c1=c2+0.30c1+0.30c5+0.30c7")
+                Else
+                    sb.Append(" -af pan=stereo|c0=c2+0.30*c0+0.30*c4|c1=c2+0.30*c1+0.30*c5")
+                End If
             Else
                 sb.Append(" -ac " & Channels)
             End If
@@ -1797,6 +1819,7 @@ Public Class GUIAudioProfile
 
         Property DeezyKeeptemp As Boolean = False
         Property DeezyChannelsAtmos As DeezyChannelsAtmos = DeezyChannelsAtmos._6
+        Property DeezyChannelsAc4 As DeezyChannelsAc4 = DeezyChannelsAc4._2
         Property DeezyChannelsDd As DeezyChannelsDd = DeezyChannelsDd.Auto
         Property DeezyChannelsDdp As DeezyChannelsDdp = DeezyChannelsDdp.Auto
         Property DeezyChannelsDdpBluray As DeezyChannelsDdpBluray = DeezyChannelsDdpBluray._8
@@ -1865,6 +1888,8 @@ Public Class GUIAudioProfile
         Property ffmpegOpusPacket As Integer
         Property ffmpegOpusRateMode As OpusRateMode = OpusRateMode.VBR
         Property ffmpegOpusMigrate As Integer = 1
+        
+        Property ffmpegSamplesPerFrame As SamplesPerFrame = SamplesPerFrame.Auto
 
         Property SimpleRateMode As SimpleAudioRateMode
             Get
@@ -1937,6 +1962,7 @@ End Class
 Public Enum AudioCodec
     AAC
     AC3
+    AC4
     EAC3
     DTS
     FLAC
@@ -1952,6 +1978,10 @@ Public Enum AudioRateMode
     CBR
     ABR
     VBR
+End Enum
+
+Public Enum DeezyChannelsAc4
+    <DispName("Stereo (default)")> _2
 End Enum
 
 Public Enum DeezyChannelsDd
@@ -2023,6 +2053,12 @@ Public Enum OpusDownmix
     <DispName("Original (default)")> Original
     <DispName("Mono")> Mono
     <DispName("Stereo")> Stereo
+End Enum
+
+Public Enum SamplesPerFrame
+    <DispName("Automatic (default)")> Auto
+    <DispName("768")> _768
+    <DispName("1536")> _1536
 End Enum
 
 Public Enum OpusFramesize

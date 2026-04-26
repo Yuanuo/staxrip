@@ -555,6 +555,61 @@ Public Structure VideoFormat
     Public SamplingRate As Double
 End Structure
 
+Public Class RtfBuilder
+    Private ReadOnly _colors As New Dictionary(Of Color, Integer)
+    Private ReadOnly _colorTable As New List(Of Color)
+    Private ReadOnly _sb As New StringBuilder(2048)
+
+    Public Sub New()
+    End Sub
+
+    Public Function AddColor(c As Color) As Integer
+        If Not _colors.ContainsKey(c) Then
+            _colors(c) = _colorTable.Count + 1
+            _colorTable.Add(c)
+        End If
+
+        Return _colors(c)
+    End Function
+
+    Public Sub AppendText(text As String, colorIndex As Integer, Optional bold As Boolean = False)
+        If bold Then _sb.Append("\b")
+        _sb.Append("\cf").Append(colorIndex).Append(" ")
+        _sb.Append(Escape(text))
+        If bold Then _sb.Append("\b0")
+    End Sub
+
+    Public Function Build(font As Font) As String
+        Dim rtf As New StringBuilder(4096)
+
+        rtf.Append("{\rtf1\ansi\deff0")
+        rtf.Append("{\fonttbl{\f0\fnil ").Append(font.Name).Append(";}}")
+
+        rtf.Append("{\colortbl;")
+        For Each c In _colorTable
+            rtf.Append("\red").Append(c.R)
+            rtf.Append("\green").Append(c.G)
+            rtf.Append("\blue").Append(c.B).Append(";")
+        Next
+        rtf.Append("}")
+
+        rtf.Append("\f0\fs").Append(CInt(font.SizeInPoints * 2)).Append(" ")
+        rtf.Append(_sb)
+        rtf.Append("}")
+
+        Return rtf.ToString()
+    End Function
+
+    Private Shared Function Escape(text As String) As String
+        Return text _
+            .Replace("\", "\\") _
+            .Replace("{", "\{") _
+            .Replace("}", "\}") _
+            .Replace(Microsoft.VisualBasic.vbCrLf, "\line ") _
+            .Replace(Microsoft.VisualBasic.vbLf, "\line ")
+    End Function
+End Class
+
 <Serializable()>
 Public Class CustomCultureInfo
     Inherits CultureInfo
@@ -586,9 +641,7 @@ Public Class CustomCultureInfo
 
     Private Sub PatchInternals()
         Dim cultureField = GetType(CultureInfo).GetField("m_name", Reflection.BindingFlags.NonPublic Or Reflection.BindingFlags.Instance)
-        If cultureField IsNot Nothing Then
-            cultureField.SetValue(Me, _name)
-        End If
+        cultureField?.SetValue(Me, _name)
 
         Dim displayNameField = GetType(CultureInfo).GetField("m_cultureData", Reflection.BindingFlags.NonPublic Or Reflection.BindingFlags.Instance)
         If displayNameField IsNot Nothing Then
@@ -780,11 +833,13 @@ Public Class Language
                     New Language(CultureInfo.InvariantCulture, True, True)
                 }
 
-                If OSVersion.VersionInfo.dwMajorVersion > 7 Then
+                If Not g.IsRunningUnderWine AndAlso OSVersion.VersionInfo.dwMajorVersion > 7 Then
                     l.AddRange({
+                                   New Language(New CustomCultureInfo("cmn-Hans-CN", "cmn-Hans-CN", "Chinese (Mandarin, Simplified, China)", "zh", "cmn"), False, False),
+                                   New Language(New CustomCultureInfo("cmn-Hant-CN", "cmn-Hant-CN", "Chinese (Mandarin, Traditional, China)", "zh", "cmn"), False, False),
                                    New Language(New CustomCultureInfo("no-NO", "no-NO", "Norwegian", "no", "nor"), False, False),
-                                   New Language(New CustomCultureInfo("yue-Hans-CN", "yue-Hans-CN", "Cantonese (Simplified, China)", "zh", "yue"), False, True),
-                                   New Language(New CustomCultureInfo("yue-Hant-CN", "yue-Hant-CN", "Cantonese (Traditional, China)", "zh", "yue"), False, True),
+                                   New Language(New CustomCultureInfo("yue-Hans-CN", "yue-Hans-CN", "Chinese (Cantonese, Simplified, China)", "zh", "yue"), False, False),
+                                   New Language(New CustomCultureInfo("yue-Hant-CN", "yue-Hant-CN", "Chinese (Cantonese, Traditional, China)", "zh", "yue"), False, False),
                                    New Language(New CustomCultureInfo("zh-Hans-CN", "zh-Hans-CN", "Chinese (Simplified, China)", "zh", "chi"), False, False),
                                    New Language(New CustomCultureInfo("zh-Hans-HK", "zh-Hans-HK", "Chinese (Simplified, Hong Kong SAR)", "zh", "chi"), False, False),
                                    New Language(New CustomCultureInfo("zh-Hans-SG", "zh-Hans-SG", "Chinese (Simplified, Singapore)", "zh", "chi"), False, False),
@@ -796,8 +851,8 @@ Public Class Language
                                })
                     l.AddRange({
                                    New Language(New CustomCultureInfo("zxx", "zxx", "No Linguistic Content", "xx", "zxx"), False, True),
-                                   New Language(New CustomCultureInfo("yue", "yue", "Cantonese", "zh", "yue"), False, True),
-                                   New Language(New CustomCultureInfo("cmn", "cmn", "Mandarin", "zh", "cmn"), False, True)
+                                   New Language(New CustomCultureInfo("yue", "yue", "Chinese (Cantonese)", "zh", "yue"), False, False),
+                                   New Language(New CustomCultureInfo("cmn", "cmn", "Chinese (Mandarin)", "zh", "cmn"), False, False)
                                })
                 End If
 
@@ -835,14 +890,14 @@ Public Class Language
         Return $"{EnglishName} [{Name}]"
     End Function
 
-    Function CompareTo(other As Language) As Integer Implements System.IComparable(Of Language).CompareTo
-        Return Name.CompareTo(other.Name)
+    Function CompareTo(other As Language) As Integer Implements IComparable(Of Language).CompareTo
+        Return String.Compare(Name, other.Name, StringComparison.Ordinal)
     End Function
 
     Overrides Function Equals(o As Object) As Boolean
-        If TypeOf o Is Language Then
-            Return CultureInfo.Equals(DirectCast(o, Language).CultureInfo)
-        End If
+        Dim lang  = TryCast(o, Language)
+
+        If lang IsNot Nothing Then Return CultureInfo.Equals(lang.CultureInfo)
     End Function
 End Class
 
@@ -1000,6 +1055,8 @@ Public Class AudioTrack
     <NonSerialized>
     Private _nameLabel As AudioNameButtonLabel
     <NonSerialized>
+    Private _rowLabel As AudioRowLabel
+    <NonSerialized>
     Private _textEdit As AudioTextEdit
 
     Public Property AudioProfile As AudioProfile
@@ -1053,6 +1110,16 @@ Public Class AudioTrack
         End Get
         Set
             _nameLabel = Value
+        End Set
+    End Property
+
+    Public Property RowLabel As AudioRowLabel
+        Get
+            Dim ret = If(_rowLabel, New AudioRowLabel(_index))
+            Return ret
+        End Get
+        Set
+            _rowLabel = Value
         End Set
     End Property
 
@@ -2238,6 +2305,15 @@ Public Enum SubtitleMode
     <DispName("Include preferred languages directly without demuxing")> Direct
     <DispName("Show dialog to choose subtitles to be included")> Dialog
     <DispName("Don't include subtitles")> Disabled
+End Enum
+
+Public Enum CommandLinePresetType
+    Eac3to = 1
+    X264 = 50
+    MuxerMkvGeneral = 100
+    MuxerMp4General = 200
+    MuxerMp4Video = 220
+    TargetFileNameOverride = 1000
 End Enum
 
 Public Class StringLogicalComparer
@@ -4440,6 +4516,18 @@ Public Enum ApplicationExitMode
     BypassProjectSaving
     ForceProjectSaving
 End Enum
+
+<StructLayout(LayoutKind.Sequential)>
+Public Structure VkInstanceCreateInfo
+    Public sType As Integer
+    Public pNext As IntPtr
+    Public flags As Integer
+    Public pApplicationInfo As IntPtr
+    Public enabledLayerCount As Integer
+    Public ppEnabledLayerNames As IntPtr
+    Public enabledExtensionCount As Integer
+    Public ppEnabledExtensionNames As IntPtr
+End Structure
 
 Public Enum VkResult
     Success = 0

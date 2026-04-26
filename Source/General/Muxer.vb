@@ -322,12 +322,13 @@ Public Class MP4Muxer
 
     Function GetArgs() As String
         Dim args As New StringBuilder
+        Dim dolbyVisionAddition = If(p.VideoEncoder.IsDolbyVisionSet AndAlso p.VideoEncoder.Codec.ToLower() = "av1", ":dvp=f10.hdr10:hdr=none:stype=av01", "")
+        Dim videoParams = ""
 
         If MediaInfo.GetFrameRate(p.VideoEncoder.OutputPath, 0) = 0 Then
             args.Append(" -fps " + p.Script.GetFramerate.ToString("f6", CultureInfo.InvariantCulture))
         End If
 
-        Dim videoParams = ""
 
         If PAR <> "" Then
             Dim par = Me.PAR.TrimEx
@@ -353,9 +354,9 @@ Public Class MP4Muxer
         videoParams += AdditionalVideoSwitches
 
         If p.VideoEncoder.GetChunks() = 1 Then
-            args.Append(" -add " + (p.VideoEncoder.OutputPath + "#video" + videoParams).Escape)
+            args.Append(" -add " + (p.VideoEncoder.OutputPath + "#video" + dolbyVisionAddition + videoParams).Escape)
         Else
-            args.Append(" -add " + (p.VideoEncoder.OutputPath.DirAndBase + "_chunk1" + p.VideoEncoder.OutputExtFull + "#video" + videoParams).Escape)
+            args.Append(" -add " + (p.VideoEncoder.OutputPath.DirAndBase + "_chunk1" + p.VideoEncoder.OutputExtFull + "#video" + dolbyVisionAddition + videoParams).Escape)
 
             For x = 2 To p.VideoEncoder.GetChunks()
                 Dim fp = p.VideoEncoder.OutputPath.DirAndBase + "_chunk" & x & p.VideoEncoder.OutputExtFull
@@ -402,7 +403,7 @@ Public Class MP4Muxer
         Dim tagList As New List(Of String)
 
         If CoverFile <> "" AndAlso File.Exists(CoverFile) Then
-            tagList.Add("cover=" + CoverFile.Escape)
+            tagList.Add("cover=" + CoverFile)
         End If
 
         If Tags.Count > 0 Then
@@ -410,7 +411,7 @@ Public Class MP4Muxer
         End If
 
         If tagList.Count > 0 Then
-            args.Append(" -itags " + Macro.Expand(String.Join(":", tagList)))
+            args.Append(" -itags " + Macro.Expand(String.Join(":", tagList)).Escape)
         End If
 
         args.Append(" -new " + p.TargetFile.Escape)
@@ -741,7 +742,24 @@ Public Class MkvMuxer
             dar = Calc.GetTargetDAR.ToInvariantString.Shorten(11)
         End If
 
-        If String.IsNullOrWhiteSpace(dar) AndAlso p.VideoEncoder.Codec.ToLowerInvariant() = "av1" Then dar = MediaInfo.GetVideo(p.VideoEncoder.OutputPath, "DisplayAspectRatio/String")
+        If String.IsNullOrWhiteSpace(dar) AndAlso p.VideoEncoder.Codec.ToLowerInvariant() = "av1" Then
+            dar = MediaInfo.GetVideo(p.VideoEncoder.OutputPath, "DisplayAspectRatio/String")
+            Dim sar = MediaInfo.GetVideo(p.SourceFile, "PixelAspectRatio")
+            Dim sarValue = 1.0
+            Dim darValue = 1.0
+
+            If Double.TryParse(sar, NumberStyles.Float, CultureInfo.InvariantCulture, sarValue) Then
+                Dim match = Regex.Match(dar, "((?:\d+\.)?\d+):((?:\d+\.)?\d+)")
+                If match.Success Then
+                    darValue = match.Groups(1).Value.ToDouble() / match.Groups(2).Value.ToDouble()
+                    dar = $"{darValue * sarValue:F9}"
+                Else
+                    If Double.TryParse(dar, NumberStyles.Float, CultureInfo.InvariantCulture, darValue) Then
+                        dar = $"{darValue * sarValue:F9}"
+                    End If
+                End If
+            End If
+        End If
 
         If dar <> "" Then
             args += " --aspect-ratio " & id & ":" + dar.TrimEx.Replace(",", ".").Replace(":", "/")

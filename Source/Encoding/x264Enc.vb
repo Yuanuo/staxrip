@@ -86,14 +86,14 @@ Public Class x264Enc
     End Property
 
     Overrides Sub Encode()
-        Encode("Video encoding", GetArgs(1, 0, 0, Nothing, p.Script), s.ProcessPriority)
+        Encode("Video encoding", GetArgs(1, 0, 0, Nothing, p.Script), s.EncoderProcessPriority)
 
         If Params.Mode.Value = x264RateMode.TwoPass Then
-            Encode("Video encoding second pass", GetArgs(2, 0, 0, Nothing, p.Script), s.ProcessPriority)
+            Encode("Video encoding second pass", GetArgs(2, 0, 0, Nothing, p.Script), s.EncoderProcessPriority)
         ElseIf Params.Mode.Value = x264RateMode.ThreePass Then
             'Specific order 1 > 3 > 2 is correct!
-            Encode("Video encoding Nth pass", GetArgs(3, 0, 0, Nothing, p.Script), s.ProcessPriority)
-            Encode("Video encoding last pass", GetArgs(2, 0, 0, Nothing, p.Script), s.ProcessPriority)
+            Encode("Video encoding Nth pass", GetArgs(3, 0, 0, Nothing, p.Script), s.EncoderProcessPriority)
+            Encode("Video encoding last pass", GetArgs(2, 0, 0, Nothing, p.Script), s.EncoderProcessPriority)
         End If
     End Sub
 
@@ -259,18 +259,18 @@ Public Class x264Enc
 
             If Params.Mode.Value = x264RateMode.TwoPass Then
                 ret.Add(Sub()
-                            Encode("Video encoding pass 1" + passName, GetArgs(1, chunkStart, chunkEnd, chunkName, p.Script), s.ProcessPriority)
-                            Encode("Video encoding pass 2" + passName, GetArgs(2, chunkStart, chunkEnd, chunkName, p.Script), s.ProcessPriority)
+                            Encode("Video encoding pass 1" + passName, GetArgs(1, chunkStart, chunkEnd, chunkName, p.Script), s.EncoderProcessPriority)
+                            Encode("Video encoding pass 2" + passName, GetArgs(2, chunkStart, chunkEnd, chunkName, p.Script), s.EncoderProcessPriority)
                         End Sub)
             ElseIf Params.Mode.Value = x264RateMode.ThreePass Then
                 ret.Add(Sub()
                             'Specific order 1 > 3 > 2 is correct!
-                            Encode("Video encoding first pass" + passName, GetArgs(1, chunkStart, chunkEnd, chunkName, p.Script), s.ProcessPriority)
-                            Encode("Video encoding Nth pass" + passName, GetArgs(3, chunkStart, chunkEnd, chunkName, p.Script), s.ProcessPriority)
-                            Encode("Video encoding last pass" + passName, GetArgs(2, chunkStart, chunkEnd, chunkName, p.Script), s.ProcessPriority)
+                            Encode("Video encoding first pass" + passName, GetArgs(1, chunkStart, chunkEnd, chunkName, p.Script), s.EncoderProcessPriority)
+                            Encode("Video encoding Nth pass" + passName, GetArgs(3, chunkStart, chunkEnd, chunkName, p.Script), s.EncoderProcessPriority)
+                            Encode("Video encoding last pass" + passName, GetArgs(2, chunkStart, chunkEnd, chunkName, p.Script), s.EncoderProcessPriority)
                         End Sub)
             Else
-                ret.Add(Sub() Encode("Video encoding" + passName, GetArgs(1, chunkStart, chunkEnd, chunkName, p.Script), s.ProcessPriority))
+                ret.Add(Sub() Encode("Video encoding" + passName, GetArgs(1, chunkStart, chunkEnd, chunkName, p.Script), s.EncoderProcessPriority))
             End If
         Next
 
@@ -318,7 +318,7 @@ Public Class x264Enc
         Dim commandLine = enc.Params.GetArgs(0, 0, 0, Nothing, script, Path.Combine(p.TempDir, p.TargetFile.Base + "_CompCheck." + OutputExt), True, True)
 
         Try
-            Encode("Compressibility Check", commandLine, ProcessPriorityClass.Normal)
+            Encode("Compressibility Check", commandLine, s.EncoderProcessPriority)
         Catch ex As AbortException
             Exit Sub
         Catch ex As Exception
@@ -373,6 +373,7 @@ Public Class x264Enc
                 Params = newParams
                 ParamsStore = store
                 OnStateChange()
+                UpdateTargetFile()
             End If
         End Using
     End Sub
@@ -1112,8 +1113,8 @@ Public Class x264Params
                     New BoolParam With {.Switch = "--open-gop", .Text = "Open GOP"})
                 Add("Statistic",
                     New StringParam With {.Switch = "--log-file", .Text = "Log File", .BrowseFile = True},
-                    New OptionParam With {.Switch = "--log-file-level", .Text = "Log File Level", .Options = {"None", "Error", "Warning", "Info", "Debug"}, .Init = 3},
-                    New OptionParam With {.Switch = "--log-level", .Text = "Log Level", .Options = {"None", "Error", "Warning", "Info", "Debug"}},
+                    New OptionParam With {.Switch = "--log-file-level", .Text = "Log File Level", .Options = {"None", "Error", "Warning", "Info", "Debug"}, .Values = {"-1", "0", "1", "2", "3"}, .Init = 3},
+                    New OptionParam With {.Switch = "--log-level", .Text = "Log Level", .Options = {"None", "Error", "Warning", "Info", "Debug"}, .Values = {"-1", "0", "1", "2", "3"}, .Init = 3},
                     New BoolParam With {.Switch = "--ssim", .Text = "SSIM"},
                     New BoolParam With {.Switch = "--psnr", .Text = "PSNR"})
                 Add("VUI",
@@ -1286,15 +1287,14 @@ Public Class x264Params
 
             If pipeTool = "automatic" Then
                 If p.Script.IsAviSynth Then
-                    'pipeTool = If(Package.x264Type = x264Type.Vanilla, "avs2pipemod y4m", "none")
-                    pipeTool = "avs2pipemody4m"
+                    pipeTool = If(Package.x264Type = x264Type.Vanilla, "avs2pipemody4m", "none")
                 ElseIf p.Script.IsVapourSynth Then
-                    pipeTool = "vspipey4m"
+                    pipeTool = If(Package.x264Type = x264Type.Vanilla, "vspipey4m", "none")
                 End If
                 'If p.Script.IsAviSynth OrElse Package.x264.Version.ToLowerInvariant.ContainsAny("amod", "djatom", "patman") Then
                 '    pipeTool = "none"
                 'ElseIf p.Script.IsVapourSynth Then
-                '    pipeTool = "vspipe y4m"
+                '    pipeTool = "vspipey4m"
                 'End If
             End If
 
@@ -1356,7 +1356,7 @@ Public Class x264Params
             End If
         End If
 
-        Dim q = From i In Items Where i.GetArgs <> "" AndAlso Not IsCustom(pass, i.Switch)
+        Dim q = From i In Items Where i.GetArgs <> "" AndAlso Not IsCustom(pass, i.GetSwitches())
 
         If q.Count > 0 Then
             sb.Append(" " + q.Select(Function(item) item.GetArgs).Join(" "))
@@ -1451,10 +1451,14 @@ Public Class x264Params
         Return ""
     End Function
 
+    Function IsCustom(pass As Integer, switches As String()) As Boolean
+        If switches Is Nothing Then Return False
+
+        Return switches.Any(Function(switch) IsCustom(pass, switch))
+    End Function
+
     Function IsCustom(pass As Integer, switch As String) As Boolean
-        If switch = "" Then
-            Return False
-        End If
+        If switch = "" Then Return False
 
         If Mode.Value = x264RateMode.TwoPass OrElse Mode.Value = x264RateMode.ThreePass Then
             If pass = 1 Then

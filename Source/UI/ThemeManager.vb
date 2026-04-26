@@ -16,7 +16,8 @@ Public NotInheritable Class ThemeManager
             Dim defaultColors = {
                 New Tuple(Of String, Integer, Integer)("Red", 358, 50),
                 New Tuple(Of String, Integer, Integer)("Orange", 25, 355),
-                New Tuple(Of String, Integer, Integer)("Yellow", 48, 355),
+                New Tuple(Of String, Integer, Integer)("MoonYellow", 48, 355),
+                New Tuple(Of String, Integer, Integer)("Yellow", 60, 355),
                 New Tuple(Of String, Integer, Integer)("YellowGreen", 80, 355),
                 New Tuple(Of String, Integer, Integer)("Green", 100, 355),
                 New Tuple(Of String, Integer, Integer)("Lime", 120, 355),
@@ -31,7 +32,9 @@ Public NotInheritable Class ThemeManager
                 New Tuple(Of String, Integer, Integer)("Violet", 271, 355),
                 New Tuple(Of String, Integer, Integer)("Purple", 281, 355),
                 New Tuple(Of String, Integer, Integer)("Magenta", 292, 355),
-                New Tuple(Of String, Integer, Integer)("Pink", 313, 10),
+                New Tuple(Of String, Integer, Integer)("Fuchsia", 305, 10),
+                New Tuple(Of String, Integer, Integer)("Pink", 320, 10),
+                New Tuple(Of String, Integer, Integer)("Orchid", 330, 10),
                 New Tuple(Of String, Integer, Integer)("Rose", 340, 40)
             }
 
@@ -161,6 +164,18 @@ Public NotInheritable Class ThemeManager
         Private ReadOnly _accentSat As Single = 0
         Private ReadOnly _accentSatDefault As Single = 0.55
 
+        Public Overrides ReadOnly Property BaseHue As Integer
+            Get
+                Return _baseHue
+            End Get
+        End Property
+
+        Public Overrides ReadOnly Property HighlightHue As Integer
+            Get
+                Return _highlightHue
+            End Get
+        End Property
+
         Public Sub New(name As String, Optional hue As Integer = 200, Optional highlightHue As Integer = -1, Optional backLuma As Single = 0.11)
             MyBase.New(name)
             MyBase._usesSystemColors = False
@@ -216,7 +231,7 @@ Public NotInheritable Class ThemeManager
                     .ButtonLabel = New ControlsThemeColors.ButtonLabelThemeColors() With {
                         .BackColor = _backColor,
                         .BackHighlightColor = _controlBackHighlightColor,
-                        .ForeColor = _accentColor.AddLuminance(0.1),
+                        .ForeColor = _accentColor.AddLuminance(0.075),
                         .ForeHighlightColor = _controlForeHighlightColor,
                         .LinkForeColor = .ForeColor,
                         .LinkForeHoverColor = .LinkForeColor.SetSaturation(1).AddLuminance(0.1)
@@ -407,6 +422,15 @@ Public NotInheritable Class ThemeManager
                         .ForeColor = _foreColor,
                         .ForeHighlightColor = _controlForeHighlightColor
                     },
+                    .ToggleButtonLabel = New ControlsThemeColors.ToggleButtonLabelThemeColors() With {
+                        .BackColor = _backColor,
+                        .BackHighlightColor = _controlBackHighlightColor,
+                        .ForeColor = _accentColor.AddLuminance(0.075),
+                        .ForeHighlightColor = _controlForeHighlightColor,
+                        .LinkOnForeColor = .ForeColor,
+                        .LinkOffForeColor = .ForeColor.SetSaturation(0.05).AddLuminance(-0.1),
+                        .LinkForeHoverColor = .LinkOnForeColor.SetSaturation(1).AddLuminance(0.1)
+                    },
                     .ToolStrip = New ControlsThemeColors.ToolStripThemeColors() With {
                         .MenuStripBackgroundDefaultColor = _controlBackColor.AddLuminance(-0.01),
                         .MenuStripBackgroundSelectedColor = _backSelectedColor,
@@ -547,11 +571,11 @@ Public NotInheritable Class ThemeManager
                     .FramesCuttedFontStyles = {},
                     .FramesCuttedNumberBackColor = General.Controls.RichTextBox.BackColor,
                     .FramesCuttedNumberForeColor = New ColorHSL(.FramesCuttedForeColor.H - 20, .FramesCuttedForeColor.S + 0.33D, .FramesCuttedForeColor.L - 0.075D),
-.FramesCuttedNumberFontStyles = {FontStyle.Bold},
+                    .FramesCuttedNumberFontStyles = {FontStyle.Bold},
                                                  _
                     .FrameServerBackColor = General.Controls.RichTextBox.BackColor,
                     .FrameServerForeColor = _outputHighlightingStrongForeColor.SetHue(300).AddSaturation(-0.2),
-.FrameServerFontStyles = {FontStyle.Italic, FontStyle.Bold},
+                    .FrameServerFontStyles = {FontStyle.Italic, FontStyle.Bold},
                                                             _
                     .EncoderBackColor = General.Controls.RichTextBox.BackColor,
                     .EncoderForeColor = _outputHighlightingStrongForeColor.SetHue(205).AddLuminance(0.05),
@@ -562,6 +586,13 @@ Public NotInheritable Class ThemeManager
             TaskDialog = New TaskDialogThemeColors() With {
                 .BackColor = _controlBackColor.AddLuminance(-0.005),
                 .ForeColor = _foreColor.AddLuminance(0.1),
+                .Button = New TaskDialogThemeColors.ButtonThemeColors() With {
+                    .BackColor = _controlBackColor.AddLuminance(0.005),
+                    .BorderColor = .BackColor.AddLuminance(0.05),
+                    .ForeColor = _foreColor.AddLuminance(0.1),
+                    .TimeoutBackColor = _controlBackColor.AddSaturation(0.3).AddLuminance(0.1),
+                    .TimeoutForeColor = .ForeColor.AddLuminance(0.1)
+                },
                 .CommandButton = New TaskDialogThemeColors.CommandButtonThemeColors() With {
                     .BackColor = _controlBackColor.AddLuminance(0.005),
                     .BorderColor = .BackColor.AddLuminance(0.05),

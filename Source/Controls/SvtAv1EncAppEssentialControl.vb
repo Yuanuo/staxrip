@@ -11,6 +11,7 @@ Public Class SvtAv1EncAppEssentialControl
     Friend WithEvents blConfigCodec As ButtonLabel
     Friend WithEvents blConfigContainer As ButtonLabel
     Friend WithEvents blCompCheck As ButtonLabel
+    Friend WithEvents tblOverrideName As ToggleButtonLabel
 
     Private components As System.ComponentModel.IContainer
 
@@ -19,6 +20,7 @@ Public Class SvtAv1EncAppEssentialControl
         Me.blConfigCodec = New StaxRip.UI.ButtonLabel()
         Me.blConfigContainer = New StaxRip.UI.ButtonLabel()
         Me.blCompCheck = New StaxRip.UI.ButtonLabel()
+        Me.tblOverrideName = New StaxRip.UI.ToggleButtonLabel()
         Me.lv = New StaxRip.UI.ListViewEx()
         Me.SuspendLayout()
         '
@@ -34,6 +36,18 @@ Public Class SvtAv1EncAppEssentialControl
         Me.blConfigCodec.TabStop = True
         Me.blConfigCodec.Text = "Options"
         '
+        'blOverrideName
+        '
+        Me.tblOverrideName.Anchor = CType((AnchorStyles.Bottom Or AnchorStyles.Left Or AnchorStyles.Right), AnchorStyles)
+        Me.tblOverrideName.AutoSize = True
+        Me.tblOverrideName.Location = New System.Drawing.Point(3, 223)
+        Me.tblOverrideName.Margin = New Padding(3)
+        Me.tblOverrideName.Name = "blOverrideName"
+        Me.tblOverrideName.Size = New System.Drawing.Size(128, 37)
+        Me.tblOverrideName.TabIndex = 2
+        Me.tblOverrideName.TabStop = True
+        Me.tblOverrideName.Text = "Name Override"
+        '
         'llConfigContainer
         '
         Me.blConfigContainer.Anchor = CType((System.Windows.Forms.AnchorStyles.Bottom Or System.Windows.Forms.AnchorStyles.Right), System.Windows.Forms.AnchorStyles)
@@ -42,7 +56,7 @@ Public Class SvtAv1EncAppEssentialControl
         Me.blConfigContainer.Margin = New System.Windows.Forms.Padding(3)
         Me.blConfigContainer.Name = "llConfigContainer"
         Me.blConfigContainer.Size = New System.Drawing.Size(276, 37)
-        Me.blConfigContainer.TabIndex = 2
+        Me.blConfigContainer.TabIndex = 3
         Me.blConfigContainer.TabStop = True
         Me.blConfigContainer.Text = "Container Options"
         '
@@ -54,7 +68,7 @@ Public Class SvtAv1EncAppEssentialControl
         Me.blCompCheck.Margin = New System.Windows.Forms.Padding(3)
         Me.blCompCheck.Name = "llCompCheck"
         Me.blCompCheck.Size = New System.Drawing.Size(399, 37)
-        Me.blCompCheck.TabIndex = 3
+        Me.blCompCheck.TabIndex = 4
         Me.blCompCheck.TabStop = True
         Me.blCompCheck.Text = "Run Compressibility Check"
         '
@@ -73,6 +87,7 @@ Public Class SvtAv1EncAppEssentialControl
         Me.AutoScaleDimensions = New System.Drawing.SizeF(288.0!, 288.0!)
         Me.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi
         Me.Controls.Add(Me.blConfigContainer)
+        Me.Controls.Add(Me.tblOverrideName)
         Me.Controls.Add(Me.blConfigCodec)
         Me.Controls.Add(Me.blCompCheck)
         Me.Controls.Add(Me.lv)
@@ -97,6 +112,7 @@ Public Class SvtAv1EncAppEssentialControl
         QualityDefinitions = If(s.SvtAv1EncAppQualityDefinitions IsNot Nothing AndAlso s.SvtAv1EncAppQualityDefinitions.Any(),
             s.SvtAv1EncAppQualityDefinitions,
             New List(Of SvtAv1EncAppControl.QualityItem) From {
+                New SvtAv1EncAppControl.QualityItem(15, "Incredible High", "Incredible high quality and file size"),
                 New SvtAv1EncAppControl.QualityItem(20, "Ultra High", "Ultra high quality and file size"),
                 New SvtAv1EncAppControl.QualityItem(25, "Extreme High", "Extreme high quality and file size"),
                 New SvtAv1EncAppControl.QualityItem(30, "Super High", "Super high quality and file size"),
@@ -125,17 +141,24 @@ Public Class SvtAv1EncAppEssentialControl
         lv.ContextMenuStrip = cms
         lv.ShowContextMenuOnLeftClick = True
 
+        tblOverrideName.ClickAction = Sub(value)
+                                          Params.OverrideTargetFileName.Value = value
+                                          If value Then Encoder.UpdateTargetFile()
+                                          UpdateControls()
+                                      End Sub
+
+        AddHandler Params.ValueChanged, AddressOf ParamsValueChanged
+        AddHandler lv.UpdateContextMenu, AddressOf UpdateMenu
+
         UpdateControls()
         ApplyTheme()
 
-        AddHandler lv.UpdateContextMenu, AddressOf UpdateMenu
-        AddHandler Params.ValueChanged, AddressOf UpdateControls
         AddHandler ThemeManager.CurrentThemeChanged, AddressOf OnThemeChanged
     End Sub
 
     Protected Overrides Sub Dispose(disposing As Boolean)
         RemoveHandler ThemeManager.CurrentThemeChanged, AddressOf OnThemeChanged
-        RemoveHandler Params.ValueChanged, AddressOf UpdateControls
+        RemoveHandler Params.ValueChanged, AddressOf ParamsValueChanged
         RemoveHandler lv.UpdateContextMenu, AddressOf UpdateMenu
         components?.Dispose()
         MyBase.Dispose(disposing)
@@ -155,9 +178,9 @@ Public Class SvtAv1EncAppEssentialControl
         SuspendLayout()
 
         For Each i In {blCompCheck, blConfigContainer, blConfigCodec}
-            i.ForeColor = theme.General.Controls.ButtonLabel.ForeColor
-            i.LinkColor = theme.General.Controls.ButtonLabel.LinkForeColor
-            i.LinkHoverColor = theme.General.Controls.ButtonLabel.LinkForeHoverColor
+            i.BackColor = theme.General.Controls.ListView.BackColor
+        Next
+        For Each i In {tblOverrideName}
             i.BackColor = theme.General.Controls.ListView.BackColor
         Next
 
@@ -174,63 +197,87 @@ Public Class SvtAv1EncAppEssentialControl
         lv.Columns(0).Width = CInt(Width * (32 / 100))
         lv.Columns(1).Width = CInt(Width * (66 / 100))
 
-        Dim fh = FontHeight
-        blConfigCodec.Left = fh \ 4
-        blConfigCodec.Top = Height - blConfigCodec.Height - fh \ 4
+        Dim horizontalOffset = FontHeight \ 3
+        Dim verticalOffset = FontHeight \ 7
 
-        blCompCheck.Left = fh \ 4
-        blCompCheck.Top = Height - blConfigCodec.Height - blCompCheck.Height - (fh \ 4) * 2
+        blConfigCodec.Left = horizontalOffset
+        blConfigCodec.Top = Height - blConfigCodec.Height - verticalOffset
 
-        blConfigContainer.Left = Width - blConfigContainer.Width - fh \ 4
-        blConfigContainer.Top = Height - blConfigContainer.Height - fh \ 4
+        blCompCheck.Left = horizontalOffset
+        blCompCheck.Top = Height - blConfigCodec.Height - blCompCheck.Height - verticalOffset * 2
+
+        blConfigContainer.Left = Width - blConfigContainer.Width - horizontalOffset
+        blConfigContainer.Top = Height - blConfigContainer.Height - verticalOffset
+
+        Dim right = blConfigContainer.Left - blConfigCodec.Left
+        Dim left = blConfigCodec.Left + blConfigCodec.Width + blConfigCodec.Left
+        Dim adjustedText = "Target Name Override"
+
+        If (right - left) < 125 Then
+            adjustedText = "Override"
+        ElseIf (right - left) < 185 Then
+            adjustedText = "Name Override"
+        End If
+
+        tblOverrideName.Text = adjustedText
+        tblOverrideName.Left = (right - left - tblOverrideName.Width) \ 2 + left
+        tblOverrideName.Top = Height - tblOverrideName.Height - verticalOffset
+    End Sub
+
+    Sub ParamsValueChanged(item As CommandLineParam)
+        If item Is Params.OverrideTargetFileName Then
+            tblOverrideName.State = DirectCast(item, BoolParam).Value
+        End If
     End Sub
 
     Sub UpdateMenu()
         cms.Items.ClearAndDisplose
         Dim offset = If(Params.RateControlMode.Value = SvtAv1EncAppRateMode.Quality, 0, 1)
+        Dim add = Sub(path As String, action As Action, isSelected As Boolean, help As String)
+                      Dim item = MenuItemEx.Add(cms.Items, path & "  ", action, help)
+                      'Dim item = cms.Add(path & "  ", action, help)
+                      'item.Font = New Font(item.Font, If(isSelected, FontStyle.Bold, FontStyle.Regular))
+                      item.CheckState = If(isSelected, CheckState.Checked, CheckState.Unchecked)
+                  End Sub
 
         If lv.SelectedItems.Count > 0 Then
             Dim selectedIndex = lv.SelectedIndices(0)
             Select Case selectedIndex
                 Case 0 - offset
                     Dim qualityParam = Params.Quality
-                    Dim quantParam = Params.QuantizationParameterLow
+                    Dim quantParam = If(Params.QuantizationParameterLow.Visible, Params.QuantizationParameterLow, Params.QuantizationParameterHigh)
                     Dim isCrf = Params.ConstantRateFactorHigh.Visible OrElse Params.ConstantRateFactorLow.Visible
                     For x = 1 To qualityParam.Options.Length - 1
                         Dim temp = x
-                        Dim item = MenuItemEx.Add(cms.Items, "Quality | " + qualityParam.Options(temp) + "  ", Sub() SetQuality(selectedIndex, temp))
-                        item.Font = If(qualityParam.Value = temp, FontManager.GetDefaultFont(9, FontStyle.Bold), FontManager.GetDefaultFont())
+                        add("Quality | " + qualityParam.Options(temp), Sub() SetQuality(selectedIndex, temp), qualityParam.Value > 0 AndAlso qualityParam.Value = temp, "")
                     Next
-                    For Each def In QualityDefinitions
-                        Dim item = MenuItemEx.Add(cms.Items, If(isCrf, "CRF | ", "QP | ") & def.Value & If(Not String.IsNullOrWhiteSpace(def.Text), $": {def.Text}  ", "  "), Sub() SetQuant(selectedIndex, def.Value), def.Tooltip)
-                        item.Font = If(quantParam.Value = def.Value, FontManager.GetDefaultFont(9, FontStyle.Bold), FontManager.GetDefaultFont())
+                    For x = 0 To QualityDefinitions.Count - 1
+                        Dim temp = QualityDefinitions(x)
+                        Dim p = If(isCrf, "CRF | ", "QP | ") & temp.Value & If(Not String.IsNullOrWhiteSpace(temp.Text), $": {temp.Text}", "")
+                        add(p, Sub() SetQuant(selectedIndex, temp.Value), qualityParam.Value = 0 AndAlso Math.Abs(quantParam.Value - temp.Value) < 0.1, temp.Tooltip)
                     Next
                 Case 1 - offset
                     Dim speedParam = If(Params.SpeedHigh.Visible, Params.SpeedHigh, Params.SpeedLow)
                     Dim presetParam = Params.Preset
                     For x = 1 To speedParam.Options.Length - 1
                         Dim temp = x
-                        Dim item = MenuItemEx.Add(cms.Items, "Speed | " + speedParam.Options(temp) + "  ", Sub() SetSpeed(selectedIndex, temp))
-                        item.Font = If(speedParam.Value = temp, FontManager.GetDefaultFont(9, FontStyle.Bold), FontManager.GetDefaultFont())
+                        add("Speed | " + speedParam.Options(temp), Sub() SetSpeed(selectedIndex, temp), speedParam.Value > 0 AndAlso speedParam.Value = temp, "")
                     Next
                     For x = 0 To presetParam.Options.Length - 1
                         Dim temp = x
-                        Dim item = MenuItemEx.Add(cms.Items, "Preset | " + presetParam.Options(temp) + "  ", Sub() SetPreset(selectedIndex, temp))
-                        item.Font = If(presetParam.Value = temp, FontManager.GetDefaultFont(9, FontStyle.Bold), FontManager.GetDefaultFont())
+                        add("Preset | " + presetParam.Options(temp), Sub() SetPreset(selectedIndex, temp), speedParam.Value = 0 AndAlso presetParam.Value = temp, "")
                     Next
                 Case 2 - offset
                     Dim param = Params.Tune
                     For x = 0 To param.Options.Length - 1
                         Dim temp = x
-                        Dim item = MenuItemEx.Add(cms.Items, param.Options(temp) + "  ", Sub() SetTune(selectedIndex, temp))
-                        item.Font = If(param.Value = temp, FontManager.GetDefaultFont(9, FontStyle.Bold), FontManager.GetDefaultFont())
+                        add(param.Options(temp), Sub() SetTune(selectedIndex, temp), param.Value = temp, "")
                     Next
                 Case 3 - offset
                     Dim param = Params.FastDecode
                     For x = 0 To param.Options.Length - 1
                         Dim temp = x
-                        Dim item = MenuItemEx.Add(cms.Items, param.Options(temp) + "  ", Sub() SetFastDecode(selectedIndex, temp))
-                        item.Font = If(param.Value = temp, FontManager.GetDefaultFont(9, FontStyle.Bold), FontManager.GetDefaultFont())
+                        add(param.Options(temp), Sub() SetFastDecode(selectedIndex, temp), param.Value = temp, "")
                     Next
                 Case 4 - offset
                     Dim param = Params.Lookahead
@@ -240,8 +287,8 @@ Public Class SvtAv1EncAppEssentialControl
                         Dim upperBound = lowerBound + 9
                         Dim category = If(temp <= 0, "", $"{lowerBound:00} - {upperBound:00} | ")
                         Dim def = If(temp = CInt(param.InitialValue), "  (default)", "")
-                        Dim item = MenuItemEx.Add(cms.Items, category + temp.ToInvariantString() + def + "  ", Sub() SetLookahead(selectedIndex, temp))
-                        item.Font = If(param.Value = temp, FontManager.GetDefaultFont(9, FontStyle.Bold), FontManager.GetDefaultFont())
+                        Dim p = category + temp.ToInvariantString() + def
+                        add(p, Sub() SetLookahead(selectedIndex, temp), param.Value = temp, "")
                     Next
                 Case 5 - offset
                     Dim param = Params.FilmGrain
@@ -251,8 +298,8 @@ Public Class SvtAv1EncAppEssentialControl
                         Dim upperBound = lowerBound + 9
                         Dim category = If(temp = 0, "", $"{lowerBound:00} - {upperBound:00} | ")
                         Dim def = If(temp = CInt(param.InitialValue), "  (default)", "")
-                        Dim item = MenuItemEx.Add(cms.Items, category + temp.ToInvariantString() + def + "  ", Sub() SetFilmGrain(selectedIndex, temp))
-                        item.Font = If(param.Value = temp, FontManager.GetDefaultFont(9, FontStyle.Bold), FontManager.GetDefaultFont())
+                        Dim p = category + temp.ToInvariantString() + def
+                        add(p, Sub() SetFilmGrain(selectedIndex, temp), param.Value = temp, "")
                     Next
                 Case Else
                     Throw New NotSupportedException(NameOf(selectedIndex))
@@ -265,17 +312,27 @@ Public Class SvtAv1EncAppEssentialControl
 
         lv.Items(index).SubItems(1).Text = value.ToString
         lv.Items(index).Selected = False
+
         UpdateControls()
+        Encoder.UpdateTargetFile()
     End Sub
 
     Sub SetQuant(index As Integer, value As Double)
         Params.Quality.Value = 0
-        Params.QuantizationParameterLow.Value = value
-        Params.QuantizationParameterLow.ValueChangedAction.Invoke(value)
+
+        Dim quantParam = If(Params.QuantizationParameterLow.Visible, Params.QuantizationParameterLow, Params.QuantizationParameterHigh)
+        quantParam.Value = Math.Min(value, quantParam.Config(1))
+        quantParam.ValueChangedAction.Invoke(Math.Min(value, quantParam.Config(1)))
+
+        Dim crfParam = If(Params.ConstantRateFactorLow.Visible, Params.ConstantRateFactorLow, Params.ConstantRateFactorHigh)
+        crfParam.Value = Math.Min(value, crfParam.Config(1))
+        crfParam.ValueChangedAction.Invoke(Math.Min(value, crfParam.Config(1)))
 
         lv.Items(index).SubItems(1).Text = GetQualityCaption(value)
         lv.Items(index).Selected = False
+
         UpdateControls()
+        Encoder.UpdateTargetFile()
     End Sub
 
     Sub SetSpeed(index As Integer, value As Integer)
@@ -287,6 +344,7 @@ Public Class SvtAv1EncAppEssentialControl
         lv.Items(index).Selected = False
 
         UpdateControls()
+        Encoder.UpdateTargetFile()
     End Sub
 
     Sub SetPreset(index As Integer, value As Integer)
@@ -299,6 +357,7 @@ Public Class SvtAv1EncAppEssentialControl
         lv.Items(index).Selected = False
 
         UpdateControls()
+        Encoder.UpdateTargetFile()
     End Sub
 
     Sub SetTune(index As Integer, value As Integer)
@@ -308,6 +367,7 @@ Public Class SvtAv1EncAppEssentialControl
         lv.Items(index).Selected = False
 
         UpdateControls()
+        Encoder.UpdateTargetFile()
     End Sub
 
     Sub SetFastDecode(index As Integer, value As Integer)
@@ -317,6 +377,7 @@ Public Class SvtAv1EncAppEssentialControl
         lv.Items(index).Selected = False
 
         UpdateControls()
+        Encoder.UpdateTargetFile()
     End Sub
 
     Sub SetLookahead(index As Integer, value As Integer)
@@ -326,6 +387,7 @@ Public Class SvtAv1EncAppEssentialControl
         lv.Items(index).Selected = False
 
         UpdateControls()
+        Encoder.UpdateTargetFile()
     End Sub
 
     Sub SetFilmGrain(index As Integer, value As Integer)
@@ -335,16 +397,17 @@ Public Class SvtAv1EncAppEssentialControl
         lv.Items(index).Selected = False
 
         UpdateControls()
+        Encoder.UpdateTargetFile()
     End Sub
 
     Function GetQualityCaption(value As Double) As String
         For Each def In QualityDefinitions
             If def.Value = value Then
-                Return value & If(Not String.IsNullOrWhiteSpace(def.Text), $": {def.Text}", "")
+                Return value.ToInvariantString() & If(Not String.IsNullOrWhiteSpace(def.Text), $": {def.Text}", "")
             End If
         Next
 
-        Return value.ToString
+        Return value.ToInvariantString()
     End Function
 
     Sub UpdateControls(item As CommandLineParam)
@@ -360,8 +423,11 @@ Public Class SvtAv1EncAppEssentialControl
             If qualityParam.Value > 0 Then
                 lv.Items.Add(New ListViewItem({"Quality", qualityParam.OptionText}))
             Else
-                Dim quantParam = Params.QuantizationParameterLow
-                lv.Items.Add(New ListViewItem({"Quality", GetQualityCaption(quantParam.Value)}))
+                Dim crfParam = If(Params.ConstantRateFactorLow.Visible, Params.ConstantRateFactorLow, Params.ConstantRateFactorHigh)
+                Dim quantParam = If(Params.QuantizationParameterLow.Visible, Params.QuantizationParameterLow, Params.QuantizationParameterHigh)
+                Dim paramValue = If(crfParam.Visible, crfParam.Value, quantParam.Value)
+
+                lv.Items.Add(New ListViewItem({"Quality", GetQualityCaption(paramValue)}))
             End If
         End If
         Dim speedParam = If(Params.SpeedHigh.Visible, Params.SpeedHigh, Params.SpeedLow)
@@ -376,7 +442,10 @@ Public Class SvtAv1EncAppEssentialControl
         lv.Items.Add(New ListViewItem({"Lookahead", Params.Lookahead.Value.ToInvariantString() + If(Params.Lookahead.Value = Params.Lookahead.InitialValue, " (default)", "")}))
         lv.Items.Add(New ListViewItem({"Film Grain", Params.FilmGrain.Value.ToInvariantString() + If(Params.FilmGrain.Value = Params.FilmGrain.InitialValue, " (default)", "")}))
 
+        tblOverrideName.State = Encoder.OverridesTargetFileName
         blCompCheck.Visible = Params.RateControlMode.Value <> SvtAv1EncAppRateMode.Quality
+
+        g.MainForm.UpdateEncoderStateRelatedControls()
     End Sub
 
     Sub llConfigCodec_Click(sender As Object, e As EventArgs) Handles blConfigCodec.Click
@@ -390,4 +459,17 @@ Public Class SvtAv1EncAppEssentialControl
     Sub llCompCheck_Click(sender As Object, e As EventArgs) Handles blCompCheck.Click
         Encoder.RunCompCheck()
     End Sub
+
+    <Serializable>
+    Public Class QualityItem
+        Property Value As Double
+        Property Text As String
+        Property Tooltip As String
+
+        Sub New(value As Double, text As String, tooltip As String)
+            Me.Value = value
+            Me.Text = text
+            Me.Tooltip = tooltip
+        End Sub
+    End Class
 End Class

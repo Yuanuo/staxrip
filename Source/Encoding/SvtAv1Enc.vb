@@ -107,13 +107,13 @@ Public Class SvtAv1Enc
     End Function
 
     Overrides Sub Encode()
-        Encode("Video encoding", GetArgs(1, 0, 0, Nothing, p.Script), s.ProcessPriority)
+        Encode("Video encoding", GetArgs(1, 0, 0, Nothing, p.Script), s.EncoderProcessPriority)
 
         If Params.Passes > 1 Then
-            Encode("Video encoding second pass", GetArgs(2, 0, 0, Nothing, p.Script), s.ProcessPriority)
+            Encode("Video encoding second pass", GetArgs(2, 0, 0, Nothing, p.Script), s.EncoderProcessPriority)
         End If
         If Params.Passes > 2 Then
-            Encode("Video encoding second pass", GetArgs(3, 0, 0, Nothing, p.Script), s.ProcessPriority)
+            Encode("Video encoding second pass", GetArgs(3, 0, 0, Nothing, p.Script), s.EncoderProcessPriority)
         End If
     End Sub
 
@@ -276,16 +276,16 @@ Public Class SvtAv1Enc
 
             If Params.Passes > 1 Then
                 ret.Add(Sub()
-                            Encode("Video encoding pass 1" + passName, GetArgs(1, chunkStart, chunkEnd, chunkName, p.Script), s.ProcessPriority)
+                            Encode("Video encoding pass 1" + passName, GetArgs(1, chunkStart, chunkEnd, chunkName, p.Script), s.EncoderProcessPriority)
                             If Params.Passes > 1 Then
-                                Encode("Video encoding pass 2" + passName, GetArgs(2, chunkStart, chunkEnd, chunkName, p.Script), s.ProcessPriority)
+                                Encode("Video encoding pass 2" + passName, GetArgs(2, chunkStart, chunkEnd, chunkName, p.Script), s.EncoderProcessPriority)
                             End If
                             If Params.Passes > 2 Then
-                                Encode("Video encoding pass 3" + passName, GetArgs(3, chunkStart, chunkEnd, chunkName, p.Script), s.ProcessPriority)
+                                Encode("Video encoding pass 3" + passName, GetArgs(3, chunkStart, chunkEnd, chunkName, p.Script), s.EncoderProcessPriority)
                             End If
                         End Sub)
             Else
-                ret.Add(Sub() Encode("Video encoding" + passName, GetArgs(1, chunkStart, chunkEnd, chunkName, p.Script), s.ProcessPriority))
+                ret.Add(Sub() Encode("Video encoding" + passName, GetArgs(1, chunkStart, chunkEnd, chunkName, p.Script), s.EncoderProcessPriority))
             End If
         Next
 
@@ -334,7 +334,7 @@ Public Class SvtAv1Enc
         Dim commandLine = enc.Params.GetArgs(0, 0, 0, Nothing, script, Path.Combine(p.TempDir, p.TargetFile.Base + "_CompCheck." + OutputExt), True, True)
 
         Try
-            Encode("Compressibility Check", commandLine, ProcessPriorityClass.Normal)
+            Encode("Compressibility Check", commandLine, s.EncoderProcessPriority)
         Catch ex As AbortException
             Exit Sub
         Catch ex As Exception
@@ -400,6 +400,7 @@ Public Class SvtAv1Enc
                 Params = newParams
                 ParamsStore = store
                 OnStateChange()
+                UpdateTargetFile()
             End If
         End Using
     End Sub
@@ -645,7 +646,7 @@ Public Class SvtAv1EncParams
         .Text = "Tune",
         .Expanded = True,
         .IntegerValue = True,
-        .Options = {"0: VQ", "1: PSNR (default)", "2: SSIM", "3: Image Quality"},
+        .Options = {"0: VQ", "1: PSNR (default)", "2: SSIM", "3: Image Quality", "4: MS-SSIM/SSIMULACRA2"},
         .Init = 1}
 
     Property AdaptiveFilmGrain As New OptionParam With {
@@ -656,11 +657,13 @@ Public Class SvtAv1EncParams
         .Options = {"0: Default Blocksize Behavior", "1: Adaptive Blocksize Behavior (default)"},
         .Init = 1}
 
-    Property MaxTxSize As New NumParam With {
+    Property MaxTxSize As New OptionParam With {
         .Switch = "--max-tx-size",
         .Text = "Max TX Size",
-        .Config = {32, 64, 1, 0},
-        .Init = 64}
+        .Expanded = True,
+        .Options = {"32", "64 (default)"},
+        .Values = {"32", "64"},
+        .Init = 1}
 
     '   --------------------------------------------------------
     '   --------------------------------------------------------
@@ -1393,12 +1396,13 @@ Public Class SvtAv1EncParams
                     sb.Append(pipeString & " | " & Package.Path.Escape)
                 Case "ffqsv"
                     Dim crop = If(isCropped, $" -vf ""crop={p.SourceWidth - p.CropLeft - p.CropRight}:{p.SourceHeight - p.CropTop - p.CropBottom}:{p.CropLeft}:{p.CropTop}""", "")
-                    pipeString = Package.ffmpeg.Path.Escape + " -threads 1 -hwaccel qsv -i " + p.SourceFile.Escape + " -f yuv4mpegpipe -strict -1" + crop + " -loglevel fatal -hide_banner -"
+                    Dim pix_fmt = If(p.SourceVideoBitDepth = 10 OrElse script.Info.BitDepth >= 10, "yuv420p10le", "yuv420p")
+                    pipeString = Package.ffmpeg.Path.Escape + " -threads 1 -hwaccel qsv -i " + p.SourceFile.Escape + " -f yuv4mpegpipe -pix_fmt " + pix_fmt + " -strict -1"+ crop + " -loglevel fatal -hide_banner -"
 
                     sb.Append(pipeString & " | " & Package.Path.Escape)
                 Case "ffdxva"
                     Dim crop = If(isCropped, $" -vf ""crop={p.SourceWidth - p.CropLeft - p.CropRight}:{p.SourceHeight - p.CropTop - p.CropBottom}:{p.CropLeft}:{p.CropTop}""", "")
-                    Dim pix_fmt = If(p.SourceVideoBitDepth = 10, "yuv420p10le", "yuv420p")
+                    Dim pix_fmt = If(p.SourceVideoBitDepth = 10 OrElse script.Info.BitDepth >= 10, "yuv420p10le", "yuv420p")
                     pipeString = Package.ffmpeg.Path.Escape + " -threads 1 -hwaccel dxva2 -i " + p.SourceFile.Escape + " -f yuv4mpegpipe -pix_fmt " + pix_fmt + " -strict -1" + crop + " -loglevel fatal -hide_banner -"
 
                     sb.Append(pipeString & " | " & Package.Path.Escape)
@@ -1475,13 +1479,19 @@ Public Class SvtAv1EncParams
             End If
         End If
 
-        Dim q = From i In Items Where i.GetArgs <> "" AndAlso Not IsCustom(pass, i.Switch)
+        Dim q = From i In Items Where i.GetArgs <> "" AndAlso Not IsCustom(pass, i.GetSwitches())
 
         If q.Count > 0 Then
             sb.Append(" " + q.Select(Function(item) item.GetArgs).Join(" "))
         End If
 
         Return Macro.Expand(sb.ToString.Trim.FixBreak.Replace(BR, " "))
+    End Function
+
+    Function IsCustom(pass As Integer, switches As String()) As Boolean
+        If switches Is Nothing Then Return False
+
+        Return switches.Any(Function(switch) IsCustom(pass, switch))
     End Function
 
     Function IsCustom(pass As Integer, switch As String) As Boolean

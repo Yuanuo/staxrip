@@ -127,7 +127,7 @@ Anti-Aliasing | MAA = clip = muvsfunc.maa(clip)
 Anti-Aliasing | nnedi3AA = clip = muvsfunc.nnedi3aa(clip)
 Anti-Aliasing | Sangnom = clip = core.sangnom.SangNom(clip)
 Anti-Aliasing | Santiag = clip = havsfunc.santiag(c=clip, opencl=$select:msg:Use GPU Enabled Feature?;True;False$)
-Anti-Aliasing | TAAmbk = clip = taa.TAAmbk(clip, preaa=-1, aatype=4, mtype=1, mthr=24, sharp=-1,aarepair=-20, postaa=False, stabilize=1)
+Anti-Aliasing | TAAmbk = clip = vsTAAmbk.TAAmbk(clip, preaa=-1, aatype=4, mtype=1, mthr=24, sharp=-1,aarepair=-20, postaa=False, stabilize=1)
 Sharpen | aWarpSharpen2 = clip = core.warp.AWarpSharp2(clip=clip, blur=2)
 Sharpen | CAS = clip = core.cas.CAS(clip, $enter_text:Enter the Amount of Sharpness in decimal (between 0.0 and 1.0)$)
 Sharpen | DetailSharpen = clip = G41Fun.DetailSharpen(clip, z=4, sstr=1.5, power=4, ldmp=1, mode=1, med=False)
@@ -173,9 +173,22 @@ UnSpec =
 [Noise]
 AddGrain = clip = core.grain.Add(clip, var=1.0, uvar=0.0, hcorr=0.0, vcorr=0.0, seed=-1, constant=False, opt=0)
 BM3D = clip = mvsfunc.BM3D(clip, sigma=[3,3,3], radius1=0)
-BM3DCUDA | BM3DCPU = clip = core.bm3dcpu.BM3D(clip, ref=None, sigma=3.0, block_step=8, bm_range=9, radius=0, ps_num=2, ps_range=4, chroma=False, device_id=0, fast=True, extractor_exp=0)
-BM3DCUDA | BM3DCUDA = clip = core.bm3dcuda.BM3D(clip, ref=None, sigma=3.0, block_step=8, bm_range=9, radius=0, ps_num=2, ps_range=4, chroma=False, device_id=0, fast=True, extractor_exp=0)
-BM3DCUDA | BM3DCUDA_RTC = clip = core.bm3dcuda_rtc.BM3D(clip, ref=None, sigma=3.0, block_step=8, bm_range=9, radius=0, ps_num=2, ps_range=4, chroma=False, device_id=0, fast=True, extractor_exp=0)
+
+BM3DCUDA | BM3DCPU =
+    clip = core.resize.Bicubic(clip, format=vs.YUV420PS)
+    clip = core.bm3dcpu.BM3D(clip, ref=None, sigma=3.0, block_step=8, bm_range=9, radius=0, ps_num=2, ps_range=4, chroma=False, device_id=0, fast=False, extractor_exp=0)
+    clip = core.resize.Bicubic(clip, format=vs.YUV420P10)
+
+BM3DCUDA | BM3DCUDA =
+    clip = core.resize.Bicubic(clip, format=vs.YUV420PS)
+    clip = core.bm3dcuda.BM3D(clip, ref=None, sigma=3.0, block_step=8, bm_range=9, radius=0, ps_num=2, ps_range=4, chroma=False, device_id=0, fast=False, extractor_exp=0)
+    clip = core.resize.Bicubic(clip, format=vs.YUV420P10)
+
+BM3DCUDA | BM3DCUDA_RTC =
+    clip = core.resize.Bicubic(clip, format=vs.YUV420PS)
+    clip = core.bm3dcuda_rtc.BM3D(clip, ref=None, sigma=3.0, block_step=8, bm_range=9, radius=0, ps_num=2, ps_range=4, chroma=False, device_id=0, fast=False, extractor_exp=0)
+    clip = core.resize.Bicubic(clip, format=vs.YUV420P10)
+
 DegrainMedian = clip = core.dgm.DegrainMedian(clip=clip, interlaced=False)
 DFTTest | DFTTest = clip = core.dfttest.DFTTest(clip, $select:msg:Select Strength;Light|sigma=6, tbsize=3, opt=3;Moderate|sigma=16, tbsize=5, opt=3;Strong|sigma=64, tbsize=1, opt=3$)
 DFTTest | DFTTest2 = clip = dfttest2.DFTTest(clip, $select:msg:Select Strength;Light|sigma=6, tbsize=3;Moderate|sigma=16, tbsize=5;Strong|sigma=64, tbsize=1$, backend=dfttest2.Backend.$select:msg:Select the Backend;NVRTC|NVRTC;cuFFT|cuFFT;CPU|CPU;GCC|GCC$)
@@ -202,6 +215,7 @@ VagueDenoiser = clip = core.vd.VagueDenoiser(clip=clip, method=$select:msg:Selec
 [Resize]
 Advanced | Hardware Encoder = # hardware encoder resizes
 Advanced | NNEDI3_rpow2 = clip = nnedi3_rpow2.nnedi3_rpow2(clip, rfactor=$select:msg:Enlargement Factor?;2;4;8;16$, kernel="$select:msg:Center Shift Correction Algorithm?;bicubic;bilinear;blackman;box;gauss;lanczos;point;sinc;spline;spline16;spline36;spline64$", width=%target_width%, height=%target_height%)
+Advanced | Placebo = clip = core.placebo.Resample(clip, %target_width%, %target_height%, filter = "$select:spline16;spline36;spline64;nearest;box;bilinear;gaussian;sinc;lanczos;ginseng;ewa_jinc;ewa_lanczos;ewa_lanczossharp;ewa_lanczos4sharpest;ewa_ginseng;ewa_hann;bicubic;hermite;catmull_rom;mitchell;mitchell_clamp;robidoux;robidouxsharp;ewa_robidoux;ewa_robidouxsharp;oversample$")
 Advanced | ReSampleHQ = clip = resamplehq.resample_hq(clip, %target_width%, %target_height%, kernel='$select:Point;Linear;Cubic;Lanczos;Spline16;Spline36$')
 Resize... = clip = $select:Bilinear|core.resize.Bilinear;Bicubic|core.resize.Bicubic;Point|core.resize.Point;Lanczos|core.resize.Lanczos;Spline16|core.resize.Spline16;Spline36|core.resize.Spline36;Spline64|core.resize.Spline64;Dither_Resize16|Dither.Resize16nr;Resample|core.fmtc.resample$(clip, %target_width%, %target_height%)
 

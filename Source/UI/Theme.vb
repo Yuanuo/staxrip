@@ -19,6 +19,20 @@ Public Class Theme
         End Get
     End Property
 
+    Public Overridable ReadOnly Property BaseHue As Integer
+        Get
+            Return _baseHue
+        End Get
+    End Property
+
+    Public Overridable ReadOnly Property HighlightHue As Integer
+        Get
+            Return _highlightHue
+        End Get
+    End Property
+
+
+
 
     Private _generalThemeColors As GeneralThemeColors
     Private _appsFormThemeColors As AppsFormThemeColors
@@ -151,6 +165,7 @@ Public Class Theme
         Private _tabPageThemeColors As TabPageThemeColors
         Private _textBoxThemeColors As TextBoxThemeColors
         Private _textEditThemeColors As TextEditThemeColors
+        Private _toggleButtonLabelThemeColors As ToggleButtonLabelThemeColors
         Private _toolStripThemeColors As ToolStripThemeColors
         Private _toolStripButtonThemeColors As ToolStripButtonThemeColors
         Private _trackBarThemeColors As TrackBarThemeColors
@@ -395,6 +410,16 @@ Public Class Theme
             End Get
             Set(value As TextEditThemeColors)
                 _textEditThemeColors = value
+            End Set
+        End Property
+
+        Public Property ToggleButtonLabel As ToggleButtonLabelThemeColors
+            Get
+                _toggleButtonLabelThemeColors = If(_toggleButtonLabelThemeColors, New ToggleButtonLabelThemeColors())
+                Return _toggleButtonLabelThemeColors
+            End Get
+            Set(value As ToggleButtonLabelThemeColors)
+                _toggleButtonLabelThemeColors = value
             End Set
         End Property
 
@@ -728,6 +753,18 @@ Public Class Theme
         End Class
 
         <Serializable>
+        Public Class ToggleButtonLabelThemeColors
+            Public Property BackColor As ColorHSL = SystemColors.Control
+            Public Property BackHighlightColor As ColorHSL = _defaultBackHighlightColor
+            Public Property ForeColor As ColorHSL = New ColorHSL(_baseHue, 0.75, 0.5, 1)
+            Public Property ForeHighlightColor As ColorHSL = New ColorHSL(_highlightHue, 0.75, 0.5, 1)
+            Public Property LinkOnForeColor As ColorHSL = ForeColor
+            Public Property LinkOffForeColor As ColorHSL = Color.Gray
+            Public Property LinkForeHoverColor As ColorHSL = LinkOnForeColor.AddSaturation(0.5).AddLuminance(0.2)
+            Public Property LinkForeHighlightHoverColor As ColorHSL = ForeHighlightColor.AddSaturation(0.5).AddLuminance(0.2)
+        End Class
+
+        <Serializable>
         Public Class ToolStripThemeColors
             Public Property MenuStripBackgroundDefaultColor As ColorHSL = New ColorHSL(_baseHue, 0.0, 0.9, 1)
             Public Property MenuStripBackgroundSelectedColor As ColorHSL = New ColorHSL(_baseHue, 0.75, 0.75, 1)
@@ -945,6 +982,17 @@ Public Class Theme
         Public Property ForeColor As ColorHSL = SystemColors.ControlText
 
 
+        Private _button As ButtonThemeColors
+        Public Property Button As ButtonThemeColors
+            Get
+                _button = If(_button, New ButtonThemeColors())
+                Return _button
+            End Get
+            Set
+                _button = Value
+            End Set
+        End Property
+
         Private _commandButton As CommandButtonThemeColors
         Public Property CommandButton As CommandButtonThemeColors
             Get
@@ -955,6 +1003,15 @@ Public Class Theme
                 _commandButton = Value
             End Set
         End Property
+
+        <Serializable>
+        Public Class ButtonThemeColors
+            Public Property BackColor As ColorHSL = SystemColors.ScrollBar
+            Public Property BorderColor As ColorHSL = SystemColors.ActiveBorder
+            Public Property ForeColor As ColorHSL = SystemColors.ControlText
+            Public Property TimeoutBackColor As ColorHSL = SystemColors.ScrollBar
+            Public Property TimeoutForeColor As ColorHSL = SystemColors.ControlText
+        End Class
 
         <Serializable>
         Public Class CommandButtonThemeColors

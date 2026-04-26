@@ -14,6 +14,287 @@ v2.5x.0 (not published yet)
 -->
 
 
+v2.52.3 (2026-04-07)
+====================
+
+- SvtAv1EncApp-Essential: Improve Editing Control on main window
+- SvtAv1EncApp-Essential: Always include "--webm" parameter
+    - Makes it easier in case other builds are used
+- Update tools
+    - MKVToolNix v98.0
+    - SvtAv1EncApp v4.0.1-1+14-e3b55b316-[Mod by Patman]-x64-clang22.1.2 [SVT-AV1-Essential]
+    - x265 v4.1+242+48-75b47de94-[Mod-by-Patman]-x64-avx2-clang22.1.2
+
+
+v2.52.2 (2026-04-06)
+====================
+
+- General: Strengthen setting file savings and loadings towards simultaneous usage
+- General: Update Target File Name when filters are (de-)activated
+- General: Run AutoCrop only if needed
+    - In case you open a source file again after AutoCrop has done its job,  
+        another run is not needed and the old determined values will be used
+- Macro: Extend macros with functions:
+    - if() function
+        - Insert a value/macro depending on a condition
+        - Syntax: `<if(<expression>;<true>;<false>)>`
+    - replace() function
+        - Replaces all occurrences of X in a string
+        - Syntax: `<replace(<input>;<oldText>;<newText>)>`
+    - trim() function
+        - Removes all leading and trailing white-space characters
+        - Syntax: `<trim(<input>)>`
+    - lower() function
+        - Converts all characters to lower case
+        - Syntax: `<lower(<input>)>`
+    - title() function
+        - Converts all characters to Title case
+        - Syntax: `<title(<input>)>`
+    - upper() function
+        - Converts all characters to UPPER case
+        - Syntax: `<upper(<input>)>`
+    - Documentation: https://github.com/staxrip/staxrip/blob/master/Docs/Usage/Macros.md#function-macros
+- UI: Extend Language button on Audio Settings window
+- eac3to: Fix DTS recognition as valid audio track ([#1943](/../../issues/1943))
+- SvtAv1EncApp-Essential: Update to v4
+    - Too many changes to list them all
+- SvtAv1EncApp-HDR: Rename "--photon-noise*" parameters to "--noise*"
+- SvtAv1EncApp-HDR: Add new "--noise-chroma-from-luma" parameter
+- SvtAv1EncApp-HDR: Add new "--noise-size" parameter
+- SvtAv1EncApp-Tritium: Add new "--noise*" parameters
+- Update tools
+    - DGMPGDec v3.0.0.1
+    - NVEncC v9.14
+    - QSVEncC v8.08
+    - SvtAv1EncApp v4.1.0-7+75-ec30d718f-[Mod-by-Patman]-x64-clang22.1.2 [SVT-AV1]
+    - SvtAv1EncApp v4.0.1-1+11-2f04393ca-[Mod by Patman]-x64-clang22.1.2 [SVT-AV1-Essential]
+    - SvtAv1EncApp v4.0.1-18+65-6b7f4a4fe-[Mod by Patman]-x64-clang22.1.2 [SVT-AV1-HDR]
+    - SvtAv1EncApp v4.0.1-32+10-00b360c14-[Mod by Patman]-x64-clang22.1.2 [SVT-AV1-Tritium]
+    - VCEEncC v9.05
+    - x264 v0.165.3223+28-cfee1f8-[Mod-by-Patman]-x64-gcc15.2.0
+    - x265 v4.1+242+51-a267d1509-[Mod-by-Patman]-x64-avx2-clang22.1.2
+- Add AviSynth+ plugins
+    - EDI3CL v1.1.1
+- Update AviSynth+ plugins
+    - NNEDI3CL v1.0.9
+    - TDeint v1.11
+    - TIVTC v1.0.31
+- Update VapourSynth plugins
+    - NNEDI3CL r8
+
+
+v2.52.1 (2026-03-10)
+====================
+
+- General: Fix restoring of last used template within/after File Batch
+- Audio: Fix AC4 channel selection causing crash ([#1930](/../../issues/1930))
+- Audio: Improve audio track setting when "all" is used
+- UI: Fix Template Selection in rare cases
+- FFmpeg: Change FFV1 output extension to MKV
+- SvtAv1EncApp-HDR: Remove Essential parameters again
+    - Introduced in `v2.50.6`, but now unnecessary due to Tritium
+- SvtAv1EncApp-HDR: Add "--photon-noise" parameter
+- SvtAv1EncApp-HDR: Add "--photon-noise-chroma" parameter
+- Add tools
+    - SvtAv1EncApp v4.0.1-27+8-487dab04c-[Mod by Patman]-x64-clang22.1.0 [SVT-AV1-Tritium]
+- Update tools
+    - eac3to v3.60
+    - SvtAv1EncApp v4.0.1-118+74-cfcfbacc5-[Mod-by-Patman]-x64-clang22.1.0 [SVT-AV1]
+    - SvtAv1EncApp v4.0.1-15+59-534fdf4d5-[Mod by Patman]-x64-clang22.1.0 [SVT-AV1-HDR]
+    - vvencFFapp v1.14.0 r583-316087e
+
+
+v2.52.0 (2026-03-01)
+====================
+
+- General: Let "Check for Updates" also check for update releases
+    - Changelog is not fetched anymore
+- General: Fix Dolby Vision croppping in case of changing aspect ratios without cropping
+- General: Add separate process priorities for encoders and tools ([#1759](/../../issues/1759))
+- General: Fix ExecuteCommandLine command when using "Show Process Window" without "Wait For Exit" ([#1927](/../../issues/1927))
+- General: Handle frame server exceptions when opening scripts, that can potentially shut down StaxRip
+- General: Strengthen setting file savings and loadings towards simultaneous usage
+- General: Make fmtconv a dual plugin ([#1926](/../../issues/1926))
+- Assistant: Fix Assistant not being executed when filters are (de-)activated
+- Assistant: Optimize Assistant execution to prevent multiple calls
+- Audio: Allow duplicates in preferred audio languages
+    - Gives the opportunity to assign an audio track twice for different encodings like Surround and Stereo
+- Audio: Add AC4 support for DeeZy
+- Audio: Extend "Center/Speech optimized Stereo" with 7.1 configuration
+- Demux: Fix wrong ffmpeg PCM format selection due to MediaInfo when demuxing audio tracks ([#1925](/../../issues/1925))
+- Template: Raise AutoCrop Luminance Threshold to 14.0%
+- UI: Add a few more theme colors
+- UI: Remove UI Fallback for checkboxes
+    - Only relevant for Windows 7 and Linux/WINE users
+- UI: Improve Template Selection visually
+- UI: Improve Encoder Editing Controls
+- UI: Improve Progress Update Interval and Output
+    - Will help on some rare systems with freezing Processing windows
+    - Thanks to @Rafmib and @FreaQ for excessive testing different approaches to solve this
+- UI: Rearrange Project Options
+- UI: Add Project name to Processing window title
+- UI: Add numbering for audio tracks ([#1854](/../../issues/1854))
+    - Only in case more than 5 are shown
+- NVEncC: Add Editing Control to main window
+- Update tools
+    - OpusEnc v0.2-39-g9b1ca51 (using libopus 1.6.1-6-ga3f0ec0)
+    - x264 v0.165.3223+26-ed3d55b-[Mod-by-Patman]-x64-gcc15.2.0
+- Add VapourSynth plugins
+    - VSHIP 4.1.0
+
+
+v2.50.8 (2026-02-16)
+====================
+
+- General: Improve Dolby Vision treatment
+    - Adjust Assistant warnings
+    - Loosen Crop restrictions
+- General: Update Target File Name when bitrate is changed on Main window
+- General: Improve integration of custom encoder parameters
+- Audio: Add SPF setting for ffmpeg with eac3 codec
+- UI: Add "Target Name Override" control to encoder controls on main window
+- SvtAv1EncApp-HDR: Set "--preset 4" as default
+- SvtAv1EncApp-HDR: Add new "--tune 4" parameter while move the existing one to "--tune 5"
+- Update tools
+    - MediaInfo v26.01
+    - Subtitle Edit v4.0.15
+    - SvtAv1EncApp v4.0.1-56+67-6b9334ab-[Mod-by-Patman]-x64-clang21.1.8 [SVT-AV1]
+    - SvtAv1EncApp v4.0.1-3+52-7d1495d5e-[Mod by Patman]-x64-clang21.1.8 [SVT-AV1-HDR]
+    - x264 v0.165.3223+25-2d47345-[Mod-by-Patman]-x64-gcc15.2.0
+    - x265 v4.1+223+43-5b546048f-[Mod-by-Patman]-x64-avx2-clang21.1.8
+- Update Dual plugins
+    - L-SMASH-Works v1278
+
+
+v2.50.7 (2026-02-06)
+====================
+
+- General: Fix wrong setting of DAR for AV1 encodes
+- AutoCrop: Fix AutoCrop not able to run on some systems
+- MP4Box: Improve muxing of AV1 encodes with Dolby Vision metadata ([#1874](/../../issues/1874))
+- NVEncC: Improve supported codec check before encoding
+- QSVEncC: Improve supported codec check before encoding
+- VCEEncC: Improve supported codec check before encoding
+- Update tools
+    - DeeZy v1.3.14
+    - vvencFFapp v1.14.0 r557-169a86c
+    - x264 v0.165.3223+20-c2cf1b6-[Mod-by-Patman]-x64-gcc15.2.0
+    - x265 v4.1+223+40-2684addb1-[Mod-by-Patman]-x64-avx2-clang21.1.8
+- Update VapourSynth plugins
+    - VS-DFTTest2 v10
+
+
+v2.50.6 (2026-01-22)
+====================
+
+- General: FFmpeg as decoder for various encoders reads source files in 10-bit if necessary or wanted
+- General: Improve Vulkan-Support-Check
+- General: Improve muxing AV1 encodes with better Aspect Ratio setting
+- General: Limit HDR10+ extraction to HEVC format ([#1876](/../../issues/1876))
+- Audio: Fix display of sampling rate when opening audio options ([#1887](/../../issues/1887))
+- Macro: Add `%isfilteractive:%` macro
+    - Expects the name of the filter you want to check
+    - Returns `1` in case the filter is active, otherwise `0`
+    - Example: `%isfilteractive:DFTTest%` -> `1`
+- UI: Update Progress Reformatting for SVT-AV1 forks
+- FFmpeg: Add prores_ks codec
+- MP4Box: Unquote "-itags" inner values
+- SvtAv1EncApp: Extend "--tune" with "4: MS-SSIM/SSIMULACRA2" value
+- SvtAv1EncApp-HDR: Add "--cdef-scaling" parameter
+- SvtAv1EncApp-HDR: Update new default values
+- SvtAv1EncApp-HDR: Add new parameters taken over from Essential fork
+    - Add "--auto-tiling" parameter
+    - Extend "--enable-dlf" parameter with value "3: Maximum accuracy"
+    - Set "--scd" default value to 1
+- x264: Unlock direct read out / no piping again
+- x264: Fix logging parameters
+- x265: Fix logging parameters
+- VapourSynth: Fix plugin dependency order
+- VapourSynth: Fix TAAmbk package and profile
+- Update tools
+    - HDR10Plus_Tool v1.7.2
+    - MKVToolNix v97.0
+    - mpv.net v7.1.2
+    - NVEncC v9.10
+    - QSVEncC v8.04
+    - SvtAv1EncApp v3.1.2-332+64-7b35df00-[Mod-by-Patman]-x64-clang21.1.8 [SVT-AV1]
+    - SvtAv1EncApp v3.1.3-14+47-181c8e664-[Mod by Patman]-x64-clang21.1.8 [SVT-AV1-HDR]
+    - VCEEncC v9.03
+    - x265 v4.1+212+37-b634c865b-[Mod-by-Patman]-x64-avx2-clang21.1.8
+- Update AviSynth+ plugins
+    - avs_libplacebo v1.6.0
+- Update Dual plugins
+    - BestSource R16
+
+
+v2.50.5 (2025-12-26)
+====================
+
+- General: Save settings after showing Changelog at startup
+    - Prevents Changelogs popping up when starting multiple instances after updating
+- General: Optimize Long Path Prefix check and usage with quotes
+- General: Add some more custom languages
+- Macro: Extend encoder macros with some modifiers:
+    - `%parameter%`: Normal value without spaces
+        - Example: `%--preset%` -> `VeryFast`
+    - `%parameter_D%`: `True` if the default value is set, otherwise `False`
+        - Example: `%--preset_D%` -> `True`
+    - `%parameter_L%`: Value in lower-case without spaces
+        - Example: `%--preset_L%` -> `veryfast`
+    - `%parameter_T%`: Value in Title-case (First letter only in uppercase) without spaces
+        - Example: `%--preset_T%` -> `Veryfast`
+    - `%parameter_U%`: Value in UPPER-case without spaces
+        - Example: `%--preset_U%` -> `VERYFAST`
+    - `%parameter_V%`: Returns the numeric value
+        - Only available for checkboxes and option lists
+        - Example: 
+            - `%--preset%` -> `VeryFast`
+            - `%--preset_V%` -> `2`
+        - Example: 
+            - `%--open-gop%` -> `True`
+            - `%--open-gop_V%` -> `1`
+    - `%parameter_Z%`: Returns a `1` in case it is active/visible, otherwise `0`
+        - Example: `%--preset_Z%` -> `1`
+    - Documentation: https://github.com/staxrip/staxrip/blob/master/Docs/Usage/Macros.md#encoder-macros
+- UI: Add "Macros" to "Tools » Advanced" in main menu
+- UI: Improve Template Selection by marking the current and startup template differently
+- MP4Box: Quote MP4Box "-itags" parameter value
+- SvtAv1EncApp-HDR: Add "--noise-adaptive-filtering" parameter
+- SvtAv1EncApp-HDR: Add "--max-tx-size" parameter
+- SvtAv1EncApp-HDR: Remove "--progress 3" parameter value
+- SvtAv1EncApp-HDR: Rename "--spy-rd" to "--tx-bias"
+- SvtAv1EncApp-HDR: Swap "--tune 3" and "--tune 4"
+- AviSynth: Add QTGMC+ filter profile
+- AviSynth: Add libplacebo Resize filter profile (thanks to @ame0011 ([#1863](/../../pull/1863)))
+- VapourSynth: Add libplacebo Resize filter profile (thanks to @ame0011 ([#1863](/../../pull/1863)))
+- VapourSynth: Alter BM3DCUDA filter profile
+- VapourSynth: Alter plugin dependency order
+- Update tools
+    - aomenc v3.13.1-171-g36d919cd32-x64-msvc1944
+    - chapterEditor v1.45
+    - DeeZy v1.3.13
+    - eac3to v3.54
+    - MediaInfo v25.10
+    - MKVToolNix v96.0
+    - MP4Box v2.5-DEV-rev2094-g8bdc218e3-x64-msvc1944
+    - NVEncC v9.08
+    - Python v3.13.9
+    - QSVEncC v8.03
+    - rav1e v0.8.0-(p20250624-3-g564ae3b)-x64-msvc1944
+    - SvtAv1EncApp v3.1.2-291+59-a93fb1f4-[Mod-by-Patman]-x64-clang21.1.7 [SVT-AV1]
+    - SvtAv1EncApp v3.1.3-5+26-98670dc79-[Mod by Patman]-x64-clang21.1.7 [SVT-AV1-HDR]
+    - VapourSynth R73
+    - VCEEncC v9.02
+    - x264 v0.165.3223+18-2d8d2cc-[Mod-by-Patman]-x64-gcc15.2.0
+    - x265 v4.1+212+35-87f5a69a8-[Mod-by-Patman]-x64-avx-clang2117
+- Add AviSynth+ plugins
+    - QTGMC+ v4.6
+- Update AviSynth+ plugins
+    - QTGMC v3.387s
+- Update Dual plugins
+    - BestSource R15
+
+
 v2.50.4 (2025-11-01)
 ====================
 
@@ -1829,7 +2110,7 @@ v2.18.0 (2023-05-22)
 
 - Set timestamp extraction for VFR MKV files only as default project option ([#817](/../../issues/817), [#1006](/../../issues/1006))
 - Fix minor issue with TransformsPack package definition
-- Fix UI issues especially with hidden checkbox texts on some machines by adding UI Fallback setting [Settings » User Interface » UI Fallback] ([#978](/../../issues/978))
+- Fix UI issues especially with hidden checkbox texts on some machines by adding UI Fallback setting [Settings � User Interface � UI Fallback] ([#978](/../../issues/978))
 - NVEncC: Adjust some codec dependent parameters
 - NVEncC: AV1 support ([#949](/../../issues/949))
 - SVTAV1: Set "--key-init" to default value of -2 (thanks to samkatakouzinos ([#1011](/../../pull/1011)))

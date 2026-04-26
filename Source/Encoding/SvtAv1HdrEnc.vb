@@ -132,13 +132,13 @@ Public Class SvtAv1HdrEnc
     End Function
 
     Overrides Sub Encode()
-        Encode("Video encoding", GetArgs(1, 0, 0, Nothing, p.Script), s.ProcessPriority)
+        Encode("Video encoding", GetArgs(1, 0, 0, Nothing, p.Script), s.EncoderProcessPriority)
 
         If Params.Passes > 1 Then
-            Encode("Video encoding second pass", GetArgs(2, 0, 0, Nothing, p.Script), s.ProcessPriority)
+            Encode("Video encoding second pass", GetArgs(2, 0, 0, Nothing, p.Script), s.EncoderProcessPriority)
         End If
         If Params.Passes > 2 Then
-            Encode("Video encoding second pass", GetArgs(3, 0, 0, Nothing, p.Script), s.ProcessPriority)
+            Encode("Video encoding second pass", GetArgs(3, 0, 0, Nothing, p.Script), s.EncoderProcessPriority)
         End If
     End Sub
 
@@ -301,16 +301,16 @@ Public Class SvtAv1HdrEnc
 
             If Params.Passes > 1 Then
                 ret.Add(Sub()
-                            Encode("Video encoding pass 1" + passName, GetArgs(1, chunkStart, chunkEnd, chunkName, p.Script), s.ProcessPriority)
+                            Encode("Video encoding pass 1" + passName, GetArgs(1, chunkStart, chunkEnd, chunkName, p.Script), s.EncoderProcessPriority)
                             If Params.Passes > 1 Then
-                                Encode("Video encoding pass 2" + passName, GetArgs(2, chunkStart, chunkEnd, chunkName, p.Script), s.ProcessPriority)
+                                Encode("Video encoding pass 2" + passName, GetArgs(2, chunkStart, chunkEnd, chunkName, p.Script), s.EncoderProcessPriority)
                             End If
                             If Params.Passes > 2 Then
-                                Encode("Video encoding pass 3" + passName, GetArgs(3, chunkStart, chunkEnd, chunkName, p.Script), s.ProcessPriority)
+                                Encode("Video encoding pass 3" + passName, GetArgs(3, chunkStart, chunkEnd, chunkName, p.Script), s.EncoderProcessPriority)
                             End If
                         End Sub)
             Else
-                ret.Add(Sub() Encode("Video encoding" + passName, GetArgs(1, chunkStart, chunkEnd, chunkName, p.Script), s.ProcessPriority))
+                ret.Add(Sub() Encode("Video encoding" + passName, GetArgs(1, chunkStart, chunkEnd, chunkName, p.Script), s.EncoderProcessPriority))
             End If
         Next
 
@@ -359,7 +359,7 @@ Public Class SvtAv1HdrEnc
         Dim commandLine = enc.Params.GetArgs(0, 0, 0, Nothing, script, Path.Combine(p.TempDir, p.TargetFile.Base + "_CompCheck." + OutputExt), True, True)
 
         Try
-            Encode("Compressibility Check", commandLine, ProcessPriorityClass.Normal)
+            Encode("Compressibility Check", commandLine, s.EncoderProcessPriority)
         Catch ex As AbortException
             Exit Sub
         Catch ex As Exception
@@ -425,6 +425,7 @@ Public Class SvtAv1HdrEnc
                 Params = newParams
                 ParamsStore = store
                 OnStateChange()
+                UpdateTargetFile()
             End If
         End Using
     End Sub
@@ -543,16 +544,16 @@ Public Class SvtAv1HdrEncParams
         .Switch = "--progress",
         .Text = "Progress",
         .Expanded = True,
-        .Options = {"0: No Output", "1: Normal (default)", "2: AOMEnc Style Output", "3: Patman86 Style Output"},
-        .Values = {"0", "1", "2", "3"},
+        .Options = {"0: No Output", "1: Normal (default)", "2: AOMEnc Style Output"},
+        .Values = {"0", "1", "2"},
         .DefaultValue = 1,
-        .Value = 3}
+        .Value = 2}
 
     Property Preset As New OptionParam With {
         .Switch = "--preset",
         .Text = "Preset",
         .Expanded = True,
-        .Options = {"-1: Debug Option", "0: Slowest", "1: Extreme Slow", "2: Ultra Slow", "3: Very Slow", "4: Slower", "5: Slow", "6: Medium", "7: Fast", "8: Faster (default)", "9: Very Fast", "10: Mega Fast", "11: Ultra Fast", "12: Extreme Fast", "13: Fastest"},
+        .Options = {"-1: Debug Option", "0: Slowest", "1: Extreme Slow", "2: Ultra Slow", "3: Very Slow", "4: Slower (default)", "5: Slow", "6: Medium", "7: Fast", "8: Faster", "9: Very Fast", "10: Mega Fast", "11: Ultra Fast", "12: Extreme Fast", "13: Fastest"},
         .Values = {"-1", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"},
         .ValueChangedAction = Sub(v)
                                   Dim hlv = If(v <= 13, 3, 2)
@@ -564,7 +565,7 @@ Public Class SvtAv1HdrEncParams
                                       HierarchicalLevels.ValueChangedUser(HierarchicalLevels.Value)
                                   End If
                               End Sub,
-        .Init = 9}
+        .Init = 5}
 
     '   --------------------------------------------------------
     '   --------------------------------------------------------
@@ -670,7 +671,40 @@ Public Class SvtAv1HdrEncParams
         .Text = "Tune",
         .Expanded = True,
         .IntegerValue = True,
-        .Options = {"0: VQ", "1: PSNR (default)", "2: SSIM", "3: Film Grain", "4: Still Picture"},
+        .Options = {"0: VQ", "1: PSNR (default)", "2: SSIM", "3: Image Quality", "4: MS-SSIM/SSIMULACRA2", "5: Film Grain"},
+        .Init = 1}
+
+    Property AdaptiveFilmGrain As New OptionParam With {
+        .Switch = "--adaptive-film-grain",
+        .Text = "Adaptive Film Grain",
+        .Expanded = True,
+        .IntegerValue = True,
+        .Options = {"0: Default Blocksize Behavior", "1: Adaptive Blocksize Behavior (default)"},
+        .Init = 1}
+
+    Property MaxTxSize As New OptionParam With {
+        .Switch = "--max-tx-size",
+        .Text = "Max TX Size",
+        .Expanded = True,
+        .Options = {"32", "64 (default)"},
+        .Values = {"32", "64"},
+        .Init = 1}
+
+    Property AltSsimTuning As New OptionParam With {
+        .Switch = "--alt-ssim-tuning",
+        .Text = "Alternative SSIM Calculation Pathway",
+        .Expanded = True,
+        .IntegerValue = True,
+        .Options = {"0 (default)", "1"},
+        .VisibleFunc = Function() {2}.Contains(Tune.Value),
+        .Init = 0}
+
+    Property NoiseNormStrength As New OptionParam With {
+        .Switch = "--noise-norm-strength",
+        .Text = "Noise Norm Strength",
+        .Expanded = True,
+        .IntegerValue = True,
+        .Options = {"0", "1 (default)", "2", "3", "4"},
         .Init = 1}
 
     '   --------------------------------------------------------
@@ -791,7 +825,7 @@ Public Class SvtAv1HdrEncParams
         .Text = "Min quant matrix flatness",
         .Config = {0, 15, 1},
         .VisibleFunc = Function() EnableQm.Value,
-        .Init = 5}
+        .Init = 6}
 
     Property QmMax As New NumParam With {
         .Switch = "--qm-max",
@@ -972,6 +1006,12 @@ Public Class SvtAv1HdrEncParams
         .IntegerValue = True,
         .Init = True}
 
+    Property CDEFScaling As New NumParam With {
+        .Switch = "--cdef-scaling",
+        .Text = "Scaling of the CDEF Strength Computation",
+        .Config = {1, 30, 1},
+        .Init = 15}
+
     Property EnableRestoration As New BoolParam With {
         .Switch = "--enable-restoration",
         .Text = "Loop Restoration Filter",
@@ -1031,6 +1071,34 @@ Public Class SvtAv1HdrEncParams
         .Switch = "--fgs-table",
         .Text = "FGS Table",
         .BrowseFile = True}
+
+    Property Noise As New NumParam With {
+        .Switch = "--noise",
+        .Text = "Noise",
+        .Config = {0, 200, 1},
+        .Init = 0}
+
+    Property NoiseChroma As New NumParam With {
+        .Switch = "--noise-chroma",
+        .Text = "Noise Chroma",
+        .Config = {-1, 200, 1},
+        .Init = -1}
+
+    Property NoiseChromaFromLuma As New OptionParam With {
+        .Switch = "--noise-chroma-from-luma",
+        .Text = "Noise Chroma from Luma",
+        .Expanded = True,
+        .Options = {"0: Off (default)", "1: On"},
+        .Values = {"0", "1"},
+        .Init = 0}
+
+    Property NoiseSize As New OptionParam With {
+        .Switch = "--noise-size",
+        .Text = "Noise Size",
+        .Expanded = True,
+        .Options = {"-1: Auto (default)", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"},
+        .Values = {"-1", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"},
+        .Init = 0}
 
     Property SuperresMode As New OptionParam With {
         .Switch = "--superres-mode",
@@ -1322,12 +1390,12 @@ Public Class SvtAv1HdrEncParams
         .Config = {0, 8, 0.01, 2},
         .Init = 1.0}
 
-    Property SpyRd As New OptionParam With {
-        .Switch = "--spy-rd",
-        .Text = "Alternate Psychovisual Rate Distortion Pathways",
+    Property TxBias As New OptionParam With {
+        .Switch = "--tx-bias",
+        .Text = "Transform size/type bias mode",
         .Expanded = True,
         .IntegerValue = True,
-        .Options = {"0: Off (default)", "1: Full (Intra + Interpolation Sharpness)", "2: Partial (Interpolation Only)"},
+        .Options = {"0: Off (default)", "1: Full", "2: Partial (Transform Size Only)", "3: Partial (Interpolation Filter Only)"},
         .Init = 0}
 
     Property SharpTx As New OptionParam With {
@@ -1346,6 +1414,14 @@ Public Class SvtAv1HdrEncParams
         .Options = {"0: Off (default)", "1: Forces 10-bit+ (HBD)", "2: 8/10-bit Hybrid"},
         .Init = 0}
 
+    Property NoiseAdaptiveFiltering As New OptionParam With {
+        .Switch = "--noise-adaptive-filtering",
+        .Text = "Noise Adaptive Filtering",
+        .Expanded = True,
+        .IntegerValue = True,
+        .Options = {"0: Off", "1: CDEF and Restoration Noise-Adaptive Filtering", "2: Default Tune Behavior (default)", "3: Noise-Adaptive CDEF Only", "4: Noise-Adaptive Restoration Only"},
+        .Init = 2}
+
     Property ComplexHvs As New OptionParam With {
         .Switch = "--complex-hvs",
         .Text = "Complexity HVS Model",
@@ -1353,32 +1429,6 @@ Public Class SvtAv1HdrEncParams
         .IntegerValue = True,
         .Options = {"0: Default Behavior (default)", "1: Highest Complexity HVS Model"},
         .Init = 0}
-
-    Property AltSsimTuning As New OptionParam With {
-        .Switch = "--alt-ssim-tuning",
-        .Text = "Alternative SSIM Calculation Pathway",
-        .Expanded = True,
-        .IntegerValue = True,
-        .Options = {"0 (default)", "1"},
-        .VisibleFunc = Function() {2, 4}.Contains(Tune.Value),
-        .Init = 0}
-
-    Property NoiseNormStrength As New OptionParam With {
-        .Switch = "--noise-norm-strength",
-        .Text = "Noise Norm Strength",
-        .Expanded = True,
-        .IntegerValue = True,
-        .Options = {"0", "1 (default)", "2", "3", "4"},
-        .Init = 1}
-
-    Property AdaptiveFilmGrain As New OptionParam With {
-        .Switch = "--adaptive-film-grain",
-        .Text = "Adaptive Film Grain",
-        .Expanded = True,
-        .IntegerValue = True,
-        .Options = {"0: Default Blocksize Behavior", "1: Adaptive Blocksize Behavior (default)"},
-        .Init = 1}
-
 
     '   --------------------------------------------------------
     '   --------------------------------------------------------
@@ -1416,7 +1466,7 @@ Public Class SvtAv1HdrEncParams
                 )
                 Add("AV1 Specific 1",
                     TileRow, TileCol, LoopFilterEnable,
-                    CDEFLevel, EnableRestoration, EnableTPLModel, Mfmv, EnableTF, EnableOverlays, ScreenContentMode,
+                    CDEFLevel, CDEFScaling, EnableRestoration, EnableTPLModel, Mfmv, EnableTF, EnableOverlays, ScreenContentMode,
                     FilmGrain, FilmGrainDenoise, FGSTable
                 )
                 Add("AV1 Specific 2",
@@ -1428,10 +1478,11 @@ Public Class SvtAv1HdrEncParams
                 Add("HDR Specific 1",
                     Hdr10PlusJson, DolbyVisionRpu, DolbyVisionRpuMode,
                     QpScaleCompressStrength, Max32TxSize,
-                    AltSsimTuning, NoiseNormStrength, AdaptiveFilmGrain, KeyframeTemporalFilteringStrength, AltLambdaFactors
+                    AltSsimTuning, NoiseNormStrength, AdaptiveFilmGrain, MaxTxSize, KeyframeTemporalFilteringStrength, AltLambdaFactors
                 )
                 Add("HDR Specific 2",
-                    MinChromaQmLevel, MaxChromaQmLevel, AcBias, SpyRd, SharpTx, HbdMds, ComplexHvs
+                    MinChromaQmLevel, MaxChromaQmLevel, AcBias, TxBias, SharpTx, HbdMds, NoiseAdaptiveFiltering, ComplexHvs,
+                    Noise, NoiseChroma, NoiseChromaFromLuma, NoiseSize
                 )
                 Add("Color Description",
                     ColorPrimaries, TransferCharacteristics, MatrixCoefficients, ColorRange, ChromaSamplePosition, MasteringDisplay, MaxCLL, MaxFALL
@@ -1547,12 +1598,13 @@ Public Class SvtAv1HdrEncParams
                     sb.Append(pipeString & " | " & Package.Path.Escape)
                 Case "ffqsv"
                     Dim crop = If(isCropped, $" -vf ""crop={p.SourceWidth - p.CropLeft - p.CropRight}:{p.SourceHeight - p.CropTop - p.CropBottom}:{p.CropLeft}:{p.CropTop}""", "")
-                    pipeString = Package.ffmpeg.Path.Escape + " -threads 1 -hwaccel qsv -i " + p.SourceFile.Escape + " -f yuv4mpegpipe -strict -1" + crop + " -loglevel fatal -hide_banner -"
+                    Dim pix_fmt = If(p.SourceVideoBitDepth = 10 OrElse script.Info.BitDepth >= 10, "yuv420p10le", "yuv420p")
+                    pipeString = Package.ffmpeg.Path.Escape + " -threads 1 -hwaccel qsv -i " + p.SourceFile.Escape + " -f yuv4mpegpipe -pix_fmt " + pix_fmt + " -strict -1" + crop + " -loglevel fatal -hide_banner -"
 
                     sb.Append(pipeString & " | " & Package.Path.Escape)
                 Case "ffdxva"
                     Dim crop = If(isCropped, $" -vf ""crop={p.SourceWidth - p.CropLeft - p.CropRight}:{p.SourceHeight - p.CropTop - p.CropBottom}:{p.CropLeft}:{p.CropTop}""", "")
-                    Dim pix_fmt = If(p.SourceVideoBitDepth = 10, "yuv420p10le", "yuv420p")
+                    Dim pix_fmt = If(p.SourceVideoBitDepth = 10 OrElse script.Info.BitDepth >= 10, "yuv420p10le", "yuv420p")
                     pipeString = Package.ffmpeg.Path.Escape + " -threads 1 -hwaccel dxva2 -i " + p.SourceFile.Escape + " -f yuv4mpegpipe -pix_fmt " + pix_fmt + " -strict -1" + crop + " -loglevel fatal -hide_banner -"
 
                     sb.Append(pipeString & " | " & Package.Path.Escape)
@@ -1629,13 +1681,19 @@ Public Class SvtAv1HdrEncParams
             End If
         End If
 
-        Dim q = From i In Items Where i.GetArgs <> "" AndAlso Not IsCustom(pass, i.Switch)
+        Dim q = From i In Items Where i.GetArgs <> "" AndAlso Not IsCustom(pass, i.GetSwitches())
 
         If q.Count > 0 Then
             sb.Append(" " + q.Select(Function(item) item.GetArgs).Join(" "))
         End If
 
         Return Macro.Expand(sb.ToString.Trim.FixBreak.Replace(BR, " "))
+    End Function
+
+    Function IsCustom(pass As Integer, switches As String()) As Boolean
+        If switches Is Nothing Then Return False
+
+        Return switches.Any(Function(switch) IsCustom(pass, switch))
     End Function
 
     Function IsCustom(pass As Integer, switch As String) As Boolean

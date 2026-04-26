@@ -237,6 +237,7 @@ Public Class AudioForm
         'mbLanguage
         '
         Me.mbLanguage.Anchor = CType((System.Windows.Forms.AnchorStyles.Left Or System.Windows.Forms.AnchorStyles.Right), System.Windows.Forms.AnchorStyles)
+        Me.tlpBasic.SetColumnSpan(Me.mbLanguage, 3)
         Me.mbLanguage.Location = New System.Drawing.Point(250, 405)
         Me.mbLanguage.Margin = New System.Windows.Forms.Padding(5)
         Me.mbLanguage.ShowMenuSymbol = True
@@ -855,6 +856,8 @@ Public Class AudioForm
                 list.Add(GuiAudioEncoder.deezy)
                 list.Add(GuiAudioEncoder.eac3to)
                 list.Add(GuiAudioEncoder.ffmpeg)
+            Case AudioCodec.AC4
+                list.Add(GuiAudioEncoder.deezy)
             Case AudioCodec.DTS
                 list.Add(GuiAudioEncoder.eac3to)
             Case AudioCodec.EAC3
@@ -904,6 +907,8 @@ Public Class AudioForm
         UpdateEncoderMenu()
 
 #Region "SamplingRate"
+        Dim oldSamplingRateValue = mbSamplingRate.Value
+
         If TempProfile.AudioCodec = AudioCodec.Opus Then
             mbSamplingRate.Clear()
             mbSamplingRate.Add("Original", 0)
@@ -912,6 +917,7 @@ Public Class AudioForm
             mbSamplingRate.Add("16000 Hz", 16000)
             mbSamplingRate.Add("24000 Hz", 24000)
             mbSamplingRate.Add("48000 Hz", 48000)
+            mbSamplingRate.Value = oldSamplingRateValue
 
             If Not mbSamplingRate.Items.Cast(Of Integer).Contains(CInt(mbSamplingRate.Value)) Then
                 mbSamplingRate.Value = 0
@@ -926,6 +932,7 @@ Public Class AudioForm
             mbSamplingRate.Add("48000 Hz", 48000)
             mbSamplingRate.Add("88200 Hz", 88200)
             mbSamplingRate.Add("96000 Hz", 96000)
+            mbSamplingRate.Value = oldSamplingRateValue
 
             If Not mbSamplingRate.Items.Cast(Of Integer).Contains(CInt(mbSamplingRate.Value)) Then
                 mbSamplingRate.Value = 0
@@ -963,6 +970,14 @@ Public Class AudioForm
                 numBitrate.Maximum = 1664
                 numBitrate.Minimum = 32
             End If
+        ElseIf TempProfile.Params.Codec = AudioCodec.AC4 Then
+            numBitrate.Increment = 8
+            setIncrement(72, 40)
+            setIncrement(112, 32)
+            setIncrement(144, 112)
+            setIncrement(256, 64)
+            numBitrate.Maximum = 320
+            numBitrate.Minimum = 64
         ElseIf TempProfile.Params.Codec = AudioCodec.EAC3 Then
             If enc = GuiAudioEncoder.deezy Then
                 If TempProfile.Params.DeezyDdpMode = DeezyDdpMode.Ddp Then
@@ -1057,6 +1072,9 @@ Public Class AudioForm
             Case AudioCodec.AC3, AudioCodec.EAC3
                 numBitrate.Value = If(TempProfile.Channels = 6, 448, 224)
                 TempProfile.Params.RateMode = AudioRateMode.CBR
+            Case AudioCodec.AC4
+                numBitrate.Value = 256
+                TempProfile.Params.RateMode = AudioRateMode.CBR
             Case AudioCodec.FLAC
                 numBitrate.Value = TempProfile.GetBitrate
                 TempProfile.Params.RateMode = AudioRateMode.CBR
@@ -1130,7 +1148,7 @@ Public Class AudioForm
 
     Sub mbLanguage_ValueChanged() Handles mbLanguage.ValueChangedUser
         TempProfile.Language = mbLanguage.GetValue(Of Language)()
-        mbLanguage.Text = TempProfile.Language.Name
+        mbLanguage.Text = TempProfile.Language.ToString()
         If Not BlockUpdate Then UpdateControls()
     End Sub
 
@@ -1183,7 +1201,7 @@ Public Class AudioForm
         mbDecoder.Value = TempProfile.Decoder
 
         mbLanguage.Value = TempProfile.Language
-        mbLanguage.Text = TempProfile.Language.Name
+        mbLanguage.Text = TempProfile.Language.ToString()
 
         SetQuality(TempProfile.Params.Quality)
 
@@ -1224,6 +1242,8 @@ Public Class AudioForm
                 Dim mbChannelsDdpBluray As SimpleUI.MenuBlock(Of DeezyChannelsDdpBluray)
                 Dim mbChannelsAtmos As SimpleUI.MenuBlock(Of DeezyChannelsAtmos)
                 Dim mbStereodownmix As SimpleUI.MenuBlock(Of DeezyStereodownmix)
+                Dim mbDrc As SimpleUI.MenuBlock(Of DeezyDrcLineMode)
+
                 Select Case TempProfile.Params.Codec
                     Case AudioCodec.AC3
                         Dim mbChannelsDd = ui.AddMenu(Of DeezyChannelsDd)(page)
@@ -1235,6 +1255,14 @@ Public Class AudioForm
                                                              mbStereodownmix.Enabled = value = DeezyChannelsDd._2
                                                              'TempProfile.Params.ChannelsMode = If(TempProfile.Params.DeezyChannelsDd = DeezyChannelsDd._1, ChannelsMode._1, If(TempProfile.Params.DeezyChannelsDd = DeezyChannelsDd._2, ChannelsMode._2, If(TempProfile.Params.DeezyChannelsDd = DeezyChannelsDd._6, ChannelsMode._6, ChannelsMode.Original)))
                                                          End Sub
+                    Case AudioCodec.AC4
+                        Dim mbChannelsAc4 = ui.AddMenu(Of DeezyChannelsAc4)(page)
+                        mbChannelsAc4.Label.Text = "Channels:"
+                        mbChannelsAc4.Button.Expand = True
+                        mbChannelsAc4.Button.Value = TempProfile.Params.DeezyChannelsAc4
+                        mbChannelsAc4.Button.SaveAction = Sub(value)
+                                                              TempProfile.Params.DeezyChannelsAc4 = value
+                                                          End Sub
                     Case AudioCodec.EAC3
                         mbDdpMode = ui.AddMenu(Of DeezyDdpMode)(page)
                         mbDdpMode.Label.Text = "Mode:"
@@ -1282,18 +1310,20 @@ Public Class AudioForm
                         Throw New NotImplementedException("LoadAdvanced")
                 End Select
 
-                mbStereodownmix = ui.AddMenu(Of DeezyStereodownmix)(page)
-                mbStereodownmix.Enabled = TempProfile.Params.DeezyChannelsDd = DeezyChannelsDd._2 OrElse (TempProfile.Params.DeezyDdpMode = DeezyDdpMode.Ddp AndAlso TempProfile.Params.DeezyChannelsDdp = DeezyChannelsDdp._2)
-                mbStereodownmix.Label.Text = "Stereo Downmix:"
-                mbStereodownmix.Button.Expand = True
-                mbStereodownmix.Button.Value = TempProfile.Params.DeezyStereodownmix
-                mbStereodownmix.Button.SaveAction = Sub(value) TempProfile.Params.DeezyStereodownmix = value
+                If TempProfile.Params.Codec <> AudioCodec.AC4 Then
+                    mbStereodownmix = ui.AddMenu(Of DeezyStereodownmix)(page)
+                    mbStereodownmix.Enabled = (TempProfile.Params.Codec = AudioCodec.AC4 AndAlso TempProfile.Params.DeezyChannelsAc4 = DeezyChannelsAc4._2) OrElse (TempProfile.Params.Codec = AudioCodec.AC3 AndAlso TempProfile.Params.DeezyChannelsDd = DeezyChannelsDd._2) OrElse (TempProfile.Params.DeezyDdpMode = DeezyDdpMode.Ddp AndAlso TempProfile.Params.DeezyChannelsDdp = DeezyChannelsDdp._2)
+                    mbStereodownmix.Label.Text = "Stereo Downmix:"
+                    mbStereodownmix.Button.Expand = True
+                    mbStereodownmix.Button.Value = TempProfile.Params.DeezyStereodownmix
+                    mbStereodownmix.Button.SaveAction = Sub(value) TempProfile.Params.DeezyStereodownmix = value
 
-                Dim mbDrc = ui.AddMenu(Of DeezyDrcLineMode)(page)
-                mbDrc.Label.Text = "Dynamic Range Comp.:"
-                mbDrc.Button.Expand = True
-                mbDrc.Button.Value = TempProfile.Params.DeezyDynamicrangecompression
-                mbDrc.Button.SaveAction = Sub(value) TempProfile.Params.DeezyDynamicrangecompression = value
+                    mbDrc = ui.AddMenu(Of DeezyDrcLineMode)(page)
+                    mbDrc.Label.Text = "Dynamic Range Comp.:"
+                    mbDrc.Button.Expand = True
+                    mbDrc.Button.Value = TempProfile.Params.DeezyDynamicrangecompression
+                    mbDrc.Button.SaveAction = Sub(value) TempProfile.Params.DeezyDynamicrangecompression = value
+                End If
 
                 Dim bKeeptemp = ui.AddBool(page)
                 bKeeptemp.Text = "Keep Temp Files"
@@ -1333,8 +1363,15 @@ Public Class AudioForm
                 End If
             Case GuiAudioEncoder.ffmpeg
                 Select Case TempProfile.Params.Codec
-                    Case AudioCodec.DTS, AudioCodec.AC3, AudioCodec.EAC3
-                    Case AudioCodec.AAC
+                    Case AudioCodec.AAC, AudioCodec.AC3, AudioCodec.EAC3, AudioCodec.DTS
+                        If TempProfile.Params.Codec = AudioCodec.EAC3 Then
+                        Dim mbSpf = ui.AddMenu(Of SamplesPerFrame)
+                            mbSpf.Text = "Samples Per Frame:"
+                            mbSpf.Expanded = True
+                            mbSpf.Button.Value = TempProfile.Params.ffmpegSamplesPerFrame
+                            mbSpf.Button.SaveAction = Sub(value) TempProfile.Params.ffmpegSamplesPerFrame = value
+                        End If
+
                         Dim mbRateMode = ui.AddMenu(Of SimpleAudioRateMode)
                         mbRateMode.Text = "Rate Mode:"
                         mbRateMode.Expanded = True

@@ -236,7 +236,8 @@ Partial Public Class MainForm
         '
         'tlpAudio
         '
-        Me.tlpAudio.ColumnCount = 4
+        Me.tlpAudio.ColumnCount = 5
+        Me.tlpAudio.ColumnStyles.Add(New ColumnStyle())
         Me.tlpAudio.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0!))
         Me.tlpAudio.ColumnStyles.Add(New ColumnStyle())
         Me.tlpAudio.ColumnStyles.Add(New ColumnStyle())
@@ -1136,6 +1137,11 @@ Partial Public Class MainForm
             control.BackColor = If(TypeOf control.Parent Is UserControl, theme.General.Controls.ListView.BackColor, theme.General.Controls.ButtonLabel.BackColor)
         Next
 
+        For Each control In controls.OfType(Of ToggleButtonLabel)
+            control.ApplyTheme(theme)
+            control.BackColor = If(TypeOf control.Parent Is UserControl, theme.General.Controls.ListView.BackColor, theme.General.Controls.ToggleButtonLabel.BackColor)
+        Next
+
         For Each control In controls.OfType(Of ButtonEx)
             control.ApplyTheme(theme)
         Next
@@ -1518,8 +1524,8 @@ Partial Public Class MainForm
     Function LoadTemplateWithSelectionDialog(source As String, timeout As Integer, Optional templateFolder As String = "") As Boolean
         If Not templateFolder.DirExists Then templateFolder = Folder.Template
         If Not templateFolder.DirExists Then Return False
-        Dim directories = Directory.GetDirectories(templateFolder, "*", SearchOption.TopDirectoryOnly)
-        Dim templates = Directory.GetFiles(templateFolder, "*.srip", SearchOption.TopDirectoryOnly)?.Where(Function(x) x <> g.StartupTemplatePath)?.OrderBy(Function(x) x)
+        Dim directories = Directory.GetDirectories(templateFolder, "*", SearchOption.TopDirectoryOnly).ToList()
+        Dim templates = Directory.GetFiles(templateFolder, "*.srip", SearchOption.TopDirectoryOnly)?.Where(Function(x) x <> g.StartupTemplatePath)?.OrderBy(Function(x) x).ToList()
         If Not templates?.Any() Then Return True
 
         Using td As New TaskDialog(Of String)
@@ -1534,13 +1540,15 @@ Partial Public Class MainForm
             Dim isStartup = Not isModified AndAlso p.TemplateName = s.StartupTemplate
 
             If p.SourceFile = "" Then
-                td.AddCommand("Current Template", "CURRENT")
+                Dim postfix = If(isStartup, "(Startup and Current Template)", "(Current Template)")
+                Dim name = If(isModified, "Current Template", $"{p.TemplateName}  {postfix}")
+                td.AddCommand(name, "CURRENT")
             Else
                 td.AddCommand("Last set Template", "LAST")
             End If
 
             If isModified OrElse Not isStartup Then
-                td.AddCommand(g.StartupTemplatePath.Base() + " (Startup)", g.StartupTemplatePath)
+                td.AddCommand(g.StartupTemplatePath.Base() + " (Startup)", g.StartupTemplatePath, ThemeManager.CurrentTheme.TaskDialog.Button.TimeoutBackColor.SetHue(ThemeManager.CurrentTheme.HighlightHue))
             End If
 
             If templateFolder.Contains(Folder.Template + Path.DirectorySeparatorChar) Then
@@ -1550,7 +1558,10 @@ Partial Public Class MainForm
             For i = 0 To templates.Count() - 1
                 Dim text = templates(i).Replace(Folder.Template, "").Trim(Path.DirectorySeparatorChar).Replace(Path.DirectorySeparatorChar, $" {Path.DirectorySeparatorChar} ")
                 text = text.Substring(0, text.LastIndexOf(".srip"))
-                td.AddCommand(text, templates(i))
+
+                If text <> p.TemplateName OrElse isModified Then
+                    td.AddCommand(text, templates(i))
+                End If
             Next
 
             For i = 0 To directories.Count() - 1
@@ -1690,11 +1701,11 @@ Partial Public Class MainForm
         Return OpenProject(path, True)
     End Function
 
-    Function OpenProject(path As String, saveCurrent As Boolean) As Boolean
+    Function OpenProject(path As String, saveCurrentFirst As Boolean) As Boolean
         Try
             SetLastModifiedTemplate()
 
-            If Not IsLoading AndAlso saveCurrent AndAlso IsSaveCanceled() Then Return False
+            If Not IsLoading AndAlso saveCurrentFirst AndAlso IsSaveCanceled() Then Return False
             If String.IsNullOrWhiteSpace(path) OrElse Not File.Exists(path) Then path = g.StartupTemplatePath
 
             Try
@@ -1711,7 +1722,7 @@ Partial Public Class MainForm
         End Try
     End Function
 
-    Function OpenProject(proj As Project, Optional path As String = "") As Boolean
+    Function OpenProject(proj As Project, Optional path As String = "", Optional markAsPChanged As Boolean = True) As Boolean
         Try
             SetLastModifiedTemplate()
 
@@ -1775,11 +1786,15 @@ Partial Public Class MainForm
             If p.SourceFile = "" AndAlso p.SourceFiles.Any() Then p.SourceFile = p.SourceFiles(0)
             If p.SourceFile <> "" Then s.LastSourceDir = p.SourceFile.Dir
 
-            p.VideoEncoder.OnStateChange()
-
             BlockSourceTextBoxTextChanged = True
             tbSourceFile.Text = p.SourceFile
             BlockSourceTextBoxTextChanged = False
+
+            p.VideoEncoder.OnStateChange()
+            If p.TargetFile = "" Then
+                p.VideoEncoder.UpdateTargetFile(True)
+            End If
+            tbTargetFile.TextBox.SelectionStart = tbTargetFile.Text.Length
 
             SetAudioTracks(p)
 
@@ -1796,7 +1811,7 @@ Partial Public Class MainForm
             tbTargetWidth.Text = width.ToString
             tbTargetHeight.Text = height.ToString
 
-            SetSavedProject()
+            If markAsPChanged Then SetSavedProject()
 
             SkipAssistant = False
 
@@ -1888,8 +1903,9 @@ Partial Public Class MainForm
 
                 textEdit.TextBox.ContextMenuStrip = textEditContextMenuStripEx
 
-                TipProvider.SetTip("Opens audio settings for the current project/template", editLabel)
+                TipProvider.SetTip("Shows the assigned language", languageLabel)
                 TipProvider.SetTip("Shows audio profiles", nameLabel)
+                TipProvider.SetTip("Opens audio settings for the current project/template", editLabel)
 
                 Dim textEditTextChanged = Sub(sender As Object, e As EventArgs)
                                               AudioTextEditChanged(audioTrack)
@@ -1917,10 +1933,11 @@ Partial Public Class MainForm
             Next
 
             For index = 0 To proj.AudioTracks.Count - 1
-                tlpAudio.Controls.Add(proj.AudioTracks(index).TextEdit, 0, index)
-                tlpAudio.Controls.Add(proj.AudioTracks(index).LanguageLabel, 1, index)
-                tlpAudio.Controls.Add(proj.AudioTracks(index).NameLabel, 2, index)
-                tlpAudio.Controls.Add(proj.AudioTracks(index).EditLabel, 3, index)
+                tlpAudio.Controls.Add(proj.AudioTracks(index).RowLabel, 0, index)
+                tlpAudio.Controls.Add(proj.AudioTracks(index).TextEdit, 1, index)
+                tlpAudio.Controls.Add(proj.AudioTracks(index).LanguageLabel, 2, index)
+                tlpAudio.Controls.Add(proj.AudioTracks(index).NameLabel, 3, index)
+                tlpAudio.Controls.Add(proj.AudioTracks(index).EditLabel, 4, index)
             Next
 
         Catch ex As Exception
@@ -1950,7 +1967,7 @@ Partial Public Class MainForm
         files = files.Where(Function(x) Not x.ToLowerInvariant().Contains("_cut_"))
         files = files.Where(Function(x) Not x.ToLowerInvariant().Contains("_out"))
         files = files.Where(Function(x) Not x.ToLowerInvariant().Matches("_chunk\d+$"))
-        files = files.OrderBy(Function(x) x, New StringLogicalComparer())
+        files = files.OrderBy(Function(x) x, New StringLogicalComparer()).ToList()
 
         Dim hqAudioFiles = files.Where(Function(x) FileTypes.AudioHQ.Contains(x.Ext()))
         Dim normalAudioFiles = files.Where(Function(x) (FileTypes.Audio.Except(FileTypes.AudioHQ)).Contains(x.Ext()))
@@ -1958,7 +1975,8 @@ Partial Public Class MainForm
         Dim groupedAudioFiles = orderedAudioFiles.GroupBy(Function(x) g.ExtractLanguageFromPath(x)).ToList()
 
         Dim setLanguages = p.AudioTracks.Select(Function(x) x.AudioProfile.Language).Where(Function(x) x.IsDetermined).Select(Function(x) x.ThreeLetterCode)
-        Dim preferredAudios = p.PreferredAudio.ToLowerInvariant.SplitNoEmptyAndWhiteSpace(",", ";", " ").Union(setLanguages).Distinct()
+        Dim preferredAudios = p.PreferredAudio.ToLowerInvariant().SplitNoEmptyAndWhiteSpace(",", ";", " ")
+        Dim selectedAudios = preferredAudios.Concat(setLanguages.Distinct().Except(preferredAudios)).ToList()
 
         Dim audioTracks As New List(Of (FilePath As String, Language As Language, Title As String, Stream As AudioStream))
 
@@ -1969,13 +1987,11 @@ Partial Public Class MainForm
                                 If groupedAudioFiles(groupIndex)(pathIndex) = "" Then Exit Sub
 
                                 Dim filePath = groupedAudioFiles(groupIndex)(pathIndex)
-                                Dim baseName = UnescapeIllegalFileSysChars(filePath.Base)
+                                Dim baseName = filePath.Base().UnescapeIllegalFileSysChars()
                                 Dim titleMatch = Regex.Match(baseName, "\{(.+)\}", RegexOptions.IgnoreCase)
                                 Dim title = If(titleMatch.Success, titleMatch.Groups(1).Value, "")
 
-                                If Not audioTracks?.Where(Function(x) x.FilePath = filePath)?.Any() Then
-                                    audioTracks.Add((filePath, groupedAudioFiles(groupIndex).Key, title, Nothing))
-                                End If
+                                audioTracks.Add((filePath, groupedAudioFiles(groupIndex).Key, title, Nothing))
                             End Sub
 
         Dim audioStreams = New MediaInfo(p.SourceFile)?.AudioStreams
@@ -1985,17 +2001,15 @@ Partial Public Class MainForm
                                  If p.DemuxAudio = DemuxMode.Dialog Then Exit Sub
                                  If s.Demuxers.Any(Function (x) x.Active AndAlso TypeOf x Is eac3toDemuxer AndAlso x.InputExtensions.Contains(p.SourceFile.Ext())) Then Exit Sub
 
-                                 If Not audioTracks?.Where(Function(x) x.Stream?.Name = audioStreams(index).Name)?.Any() Then
-                                     audioTracks.Add((audioStreams(index).Name, audioStreams(index).Language, audioStreams(index).Title, audioStreams(index)))
-                                 End If
+                                 audioTracks.Add((audioStreams(index).Name, audioStreams(index).Language, audioStreams(index).Title, audioStreams(index)))
                              End Sub
 
 
-        For i = 0 To preferredAudios.Count() - 1
-            Dim preferredAudio = preferredAudios(i)
+        For i = 0 To selectedAudios.Count() - 1
+            Dim selectedAudio = selectedAudios(i)
 
-            Dim idMatch = Regex.Match(preferredAudio, "^(\d+)([^,; ]*)$", RegexOptions.IgnoreCase)
-            Dim languageMatch = Regex.Match(preferredAudio, "^([a-z]{2,}|[a-z]{2,4}(?:-[a-z]{2,})-[a-z]{2,5})([^,; ]*)$", RegexOptions.IgnoreCase)
+            Dim idMatch = Regex.Match(selectedAudio, "^(\d+)([^,; ]*)$", RegexOptions.IgnoreCase)
+            Dim languageMatch = Regex.Match(selectedAudio, "^([a-z]{2,}|[a-z]{2,4}(?:-[a-z]{2,})-[a-z]{2,5})([^,; ]*)$", RegexOptions.IgnoreCase)
 
             If idMatch.Success Then
                 Dim id = idMatch.Groups(1).Value
@@ -2027,8 +2041,12 @@ Partial Public Class MainForm
 
                     If item IsNot Nothing Then
                         If prefLangString.ToLowerInvariant() <> "all" AndAlso prefLang.ThreeLetterCode <> item.Key.ThreeLetterCode AndAlso prefLang.Name <> item.Key.Name Then Continue For
+                        If prefLangString.ToLowerInvariant() = "all" AndAlso selectedAudios.Contains(item.Key.ThreeLetterCode, StringComparer.OrdinalIgnoreCase) Then Continue For
 
-                        For k = 0 To item.Count()
+                        For k = 0 To item.Count() - 1
+                            Dim index = k
+                            If prefLangString.ToLowerInvariant() = "all" AndAlso audioTracks?.Any(Function(x) x.FilePath = item(index)) Then Continue For
+
                             addAudioTrack(j, k)
                         Next
                     End If
@@ -2039,7 +2057,8 @@ Partial Public Class MainForm
 
                     If item IsNot Nothing Then
                         If prefLangString.ToLowerInvariant() <> "all" AndAlso prefLang.ThreeLetterCode <> item.Language.ThreeLetterCode AndAlso prefLang.Name <> item.Language.Name Then Continue For
-                        If audioTracks?.Where(Function(x) x.FilePath.ContainsEx("ID" + (item.Index + 1).ToString()) AndAlso x.Language.ThreeLetterCode = item.Language.ThreeLetterCode)?.Any() Then Continue For
+                        If prefLangString.ToLowerInvariant() = "all" AndAlso selectedAudios.Contains(item.Language.ThreeLetterCode, StringComparer.OrdinalIgnoreCase) Then Continue For
+                        If audioTracks?.Any(Function(x) x.FilePath.ContainsEx("ID" + (item.Index + 1).ToString()) AndAlso x.Language.ThreeLetterCode = item.Language.ThreeLetterCode) Then Continue For
 
                         addAudioStream(j)
                     End If
@@ -2072,7 +2091,7 @@ Partial Public Class MainForm
 
             Dim sameLanguages = p.AudioTracks.Where(Function(x) x.TextEdit.Text = "" AndAlso
                                                         TypeOf x.AudioProfile IsNot NullAudioProfile AndAlso
-                                                        x.AudioProfile.Language.ThreeLetterCode = audioTracks(i).Language.ThreeLetterCode)
+                                                        x.AudioProfile.Language.ThreeLetterCode = audioTracks(i).Language.ThreeLetterCode).ToList()
 
             If sameLanguages.Any() Then
                 addTrack(audioTracks(i), sameLanguages.First())
@@ -3055,7 +3074,7 @@ Partial Public Class MainForm
                 Dim sm = If(p.AutoCropDolbyVisionSideMode = AutoCropDolbyVisionSideMode.NoOverride, p.AutoCropSideMode, AutoCropSideMode.All)
                 If p.AutoCropDolbyVisionSideMode = AutoCropDolbyVisionSideMode.Horizontal Then sm = AutoCropSideMode.Horizontal
                 If p.AutoCropDolbyVisionSideMode = AutoCropDolbyVisionSideMode.Vertical Then sm = AutoCropSideMode.Vertical
-                g.SetCrop(c.Left, c.Top, c.Right, c.Bottom, sm, ForceOutputModDirection.Decrease, True)
+                g.SetCrop(c.Left, c.Top, c.Right, c.Bottom, sm, p.ForcedOutputModDirection, True)
             ElseIf p.AutoCropMode = AutoCropMode.Always Then
                 Dim info = p.SourceScript.Info
                 Dim selectionMode = Convert.ToInt32(p.AutoCropFrameSelectionMode)
@@ -3076,35 +3095,62 @@ Partial Public Class MainForm
                     considerationThresholdEnd = p.AutoCropFrameRangeThresholdEnd
                 End If
 
-                Try
-                    Using proc As New Proc
-                        proc.Header = "Auto Crop"
-                        proc.SkipString = "%"
-                        proc.Package = Package.AutoCrop
-                        proc.Arguments = $"{p.SourceScript.Path.Escape} {selectionMode} {selectionValue} {considerationThresholdBegin} {considerationThresholdEnd} {luminanceThreshold.ToInvariantString()} {vfw}"
-                        proc.Start()
+                Dim parameters = $"{selectionMode} {selectionValue} {considerationThresholdBegin} {considerationThresholdEnd} {luminanceThreshold.ToInvariantString()} {vfw}"
+                Dim savingFilePath = Path.Combine(p.TempDir, "autocrop.tmp")
+                Dim fileLines = If(savingFilePath.FileExists(), File.ReadAllLines(savingFilePath), {""})
+                Dim fileParameters = If(fileLines.Length > 0, fileLines(0), "")
+                Dim values = If(fileLines.Length > 1, fileLines(1), "")
+                Dim valuesPattern = "(\d+),(\d+),(\d+),(\d+)"
+                Dim redo = Not (Regex.IsMatch(values, valuesPattern) AndAlso parameters.Equals(fileParameters))
 
-                        Dim match = Regex.Match(proc.Log.ToString, "(\d+),(\d+),(\d+),(\d+)")
+                If redo Then
+                    Try
+                        g.AddToPath(
+                            Package.Python.Directory,
+                            Package.VapourSynth.Directory,
+                            Package.vspipe.Directory,
+                            Package.AviSynth.Directory,
+                            Package.FFTW.Directory,
+                            Path.Combine(Folder.Startup, "Apps", "Support", "VC"))
 
-                        If match.Success Then
-                            g.SetCrop(match.Groups(1).Value.ToInt, match.Groups(2).Value.ToInt, match.Groups(3).Value.ToInt, match.Groups(4).Value.ToInt, p.AutoCropSideMode, p.ForcedOutputModDirection, False)
-                        End If
-                    End Using
-                Catch ex As SkipException
-                    Log.WriteLine("AutoCrop skipped...")
-                    Log.Save()
-                    ProcController.Aborted = False
-                Catch ex As AbortException
-                    Log.WriteLine("AutoCrop aborted...")
-                    Log.Save()
-                    ProcController.Aborted = False
-                Catch ex As ErrorAbortException
-                    Log.WriteLine("AutoCrop aborted...")
-                    Log.Save()
-                    ProcController.Aborted = False
-                Catch ex As Exception
-                    Throw ex
-                End Try
+                        Using proc As New Proc
+                            proc.Header = "Auto Crop"
+                            proc.SkipString = "%"
+                            proc.Package = Package.AutoCrop
+                            proc.Arguments = $"{p.SourceScript.Path.Escape} {parameters}"
+                            proc.Start()
+
+                            Dim m = Regex.Match(proc.Log.ToString(), valuesPattern)
+                            If m.Success Then
+                                Try
+                                    values = m.Value
+                                    Dim content = parameters & Environment.NewLine & values
+                                    content.WriteFileUTF8(savingFilePath)
+                                Catch ex As Exception
+                                End Try
+                            End If
+                        End Using
+                    Catch ex As SkipException
+                        Log.WriteLine("AutoCrop skipped...")
+                        Log.Save()
+                        ProcController.Aborted = False
+                    Catch ex As AbortException
+                        Log.WriteLine("AutoCrop aborted...")
+                        Log.Save()
+                        ProcController.Aborted = False
+                    Catch ex As ErrorAbortException
+                        Log.WriteLine("AutoCrop aborted...")
+                        Log.Save()
+                        ProcController.Aborted = False
+                    Catch ex As Exception
+                        Throw ex
+                    End Try
+                End If
+
+                Dim match = Regex.Match(values, valuesPattern)
+                If match.Success Then
+                    g.SetCrop(match.Groups(1).Value.ToInt, match.Groups(2).Value.ToInt, match.Groups(3).Value.ToInt, match.Groups(4).Value.ToInt, p.AutoCropSideMode, p.ForcedOutputModDirection, False)
+                End If
             End If
 
             SetCropFilter()
@@ -3427,20 +3473,22 @@ Partial Public Class MainForm
         Dim sourcePaths = {proj.SourceFile, proj.FirstOriginalSourceFile, proj.LastOriginalSourceFile}
 
         For Each sourcePath As String In sourcePaths
-            Dim fileHdrFormat = MediaInfo.GetVideo(sourcePath, "HDR_Format_Commercial")
+            Dim mi = New MediaInfo(sourcePath)
 
-            If fileHdrFormat?.ContainsAny("HDR10+") Then
-                Dim jsonPath = sourcePath.ChangeExt("json")
-                If Not String.IsNullOrWhiteSpace(proj.TempDir) Then
-                    jsonPath = If(sourcePath.Contains(proj.TempDir) AndAlso Not proj.TempDir.EndsWithEx("_temp"), jsonPath, If(proj.TempDir.DirExists(), $"{Path.Combine({proj.TempDir, "HDR10PlusMetadata.json"})}", jsonPath))
-                End If
+            If Not mi.GetVideo("HDR_Format_Commercial")?.ContainsAny("HDR10+") Then Continue For
+            If mi.GetVideo("Format") <> "HEVC" Then Continue For
 
-                If Not jsonPath.FileExists() Then
-                    Dim commandLine = $"{Package.ffmpeg.Path.Escape} -hide_banner -probesize 50M -i ""{sourcePath}"" -an -sn -dn -c:v copy -bsf:v hevc_mp4toannexb -f hevc - | {Package.HDR10PlusTool.Path.Escape} extract -o ""{jsonPath}"" -"
+            Dim jsonPath = sourcePath.ChangeExt("json")
+            If Not String.IsNullOrWhiteSpace(proj.TempDir) Then
+                jsonPath = If(sourcePath.Contains(proj.TempDir) AndAlso Not proj.TempDir.EndsWithEx("_temp"), jsonPath, If(proj.TempDir.DirExists(), $"{Path.Combine({proj.TempDir, "HDR10PlusMetadata.json"})}", jsonPath))
+            End If
+
+            If Not jsonPath.FileExists() Then
+                Dim commandLine = $"{Package.ffmpeg.Path.Escape} -hide_banner -probesize 50M -i ""{sourcePath}"" -an -sn -dn -c:v copy -bsf:v hevc_mp4toannexb -f hevc - | {Package.HDR10PlusTool.Path.Escape} extract -o ""{jsonPath}"" -"
 
                     Try
                         Using proc As New Proc
-                            proc.Priority = ProcessPriorityClass.Normal
+                            proc.Priority = s.ToolProcessPriority
                             proc.Package = Package.HDR10PlusTool
                             proc.Project = If(proj, p)
                             proc.Header = "Extract HDR10+ metadata"
@@ -3453,30 +3501,29 @@ Partial Public Class MainForm
                             proc.Start()
                         End Using
 
-                        If jsonPath?.FileExists() Then
-                            Try
-                                Dim fi = New FileInfo(jsonPath)
-                                If fi.Length < 100 Then
-                                    File.Delete(jsonPath)
-                                End If
-                            Catch ex As Exception
-                                jsonPath = ""
-                            End Try
-                        End If
-                    Catch ex As AbortException
-                        Throw ex
-                    Catch ex As Exception
-                        g.ShowException(ex)
-                        Throw New AbortException
-                    Finally
-                        Log.Save()
-                    End Try
-                End If
+                    If jsonPath?.FileExists() Then
+                        Try
+                            Dim fi = New FileInfo(jsonPath)
+                            If fi.Length < 100 Then
+                                File.Delete(jsonPath)
+                            End If
+                        Catch ex As Exception
+                            jsonPath = ""
+                        End Try
+                    End If
+                Catch ex As AbortException
+                    Throw ex
+                Catch ex As Exception
+                    g.ShowException(ex)
+                    Throw New AbortException
+                Finally
+                    Log.Save()
+                End Try
+            End If
 
-                If jsonPath.FileExists() Then
-                    proj.Hdr10PlusMetadataFile = jsonPath
-                    Exit For
-                End If
+            If jsonPath.FileExists() Then
+                proj.Hdr10PlusMetadataFile = jsonPath
+                Exit For
             End If
         Next
     End Sub
@@ -3499,7 +3546,7 @@ Partial Public Class MainForm
             End If
 
             Dim format = MediaInfo.GetVideoFormat(sourcePath)
-            If format <> "HEVC" Then Return
+            If format <> "HEVC" Then Continue For
 
             Dim fileHdrFormat = MediaInfo.GetVideo(sourcePath, "HDR_Format/String")
             If isEL OrElse (Regex.IsMatch(fileHdrFormat, "Dolby Vision.*Profile|HDR10+ Profile B")) Then
@@ -3526,7 +3573,7 @@ Partial Public Class MainForm
                                                   proc.Kill()
                                               End If
                                           End Sub
-                            proc.Priority = ProcessPriorityClass.Normal
+                            proc.Priority = s.ToolProcessPriority
                             proc.Package = Package.DoViTool
                             proc.Project = If(proj, p)
                             proc.Header = "Extract Dolby Vision metadata"
@@ -4379,8 +4426,8 @@ Partial Public Class MainForm
         ret.Add("Tools|Scripts", NameOf(g.DefaultCommands.DynamicMenuItem), Symbol.Code, {DynamicMenuItemID.Scripts})
 
         ret.Add("Tools|Advanced", Symbol.More)
-        ret.Add("Tools|Advanced|-")
         ret.Add("Tools|Advanced|Event Commands...", NameOf(ShowEventCommandsDialog), Keys.Control Or Keys.E, Symbol.LightningBolt)
+        ret.Add("Tools|Advanced|Macros...", NameOf(g.DefaultCommands.ShowMacrosDialog), Keys.Control Or Keys.M, Symbol.CalculatorPercentage)
         ret.Add("Tools|Advanced|Reset Settings...", NameOf(g.DefaultCommands.ResetSettings))
         ret.Add("Tools|Advanced|-")
         ret.Add("Tools|Advanced|Command Prompt", NameOf(g.DefaultCommands.ExecuteCommandLine), Symbol.fa_terminal, {"cmd.exe", False, False, False, "%working_dir%"})
@@ -4616,6 +4663,7 @@ Partial Public Class MainForm
                     tbTargetSize.Text = $"{CInt(Calc.GetSizeInBytes \ PrefixedSize(2).Factor)}"
                 End If
 
+                p.VideoEncoder.UpdateTargetFile()
                 BlockBitrate = False
                 Assistant()
             End If
@@ -5176,7 +5224,7 @@ Partial Public Class MainForm
                         Exit Sub
                     End If
                 Else
-                    OpenProject(g.LastModifiedTemplate)
+                    OpenProject(g.LastModifiedTemplate, "", False)
 
                     For Each filepath In form.GetFiles
                         AddBatchJob(filepath)
@@ -5459,9 +5507,10 @@ Partial Public Class MainForm
             If g.IsValidSource(False) Then
                 UpdateSourceParameters()
                 UpdateTargetParameters(p)
-            Else
-                Assistant()
+                p.VideoEncoder?.UpdateTargetFile()
             End If
+
+            Assistant()
         End If
     End Sub
 
@@ -6094,7 +6143,7 @@ Partial Public Class MainForm
         Dim currentVersion = ass.GetName().Version
         If Not force AndAlso currentVersion.Minor >= 99 Then Exit Sub
 
-        Dim filepath = If((currentVersion.Minor Mod 2) = 1, "StaxRip.CHANGELOG-SUPPORTER.md", "StaxRip.CHANGELOG.md")
+        Dim filepath = If(g.IsSupporterRelease, "StaxRip.CHANGELOG-SUPPORTER.md", "StaxRip.CHANGELOG.md")
 
         Using stream = ass.GetManifestResourceStream(filepath)
             Using reader As New StreamReader(stream)
@@ -6189,9 +6238,11 @@ Partial Public Class MainForm
 
                         td.AddButton("OK")
 
-                        Dim answer = td.Show
+                        Dim answer = td.Show()
 
                         s.ShowChangelog = appDetails
+
+                        If Not force Then g.SaveSettings()
                     End Using
                 End If
             End Using

@@ -634,8 +634,8 @@ Namespace UI
             End If
 
             If Enabled Then
-                e.Graphics.DrawLine(New Pen(_linecolor1), textOffset, lineHeight, Width, lineHeight)
-                e.Graphics.DrawLine(New Pen(_linecolor2), textOffset, lineHeight + 1, Width, lineHeight + 1)
+                e.Graphics.DrawLine(New Pen(_lineColor1), textOffset, lineHeight, Width, lineHeight)
+                e.Graphics.DrawLine(New Pen(_lineColor2), textOffset, lineHeight + 1, Width, lineHeight + 1)
             Else
                 e.Graphics.DrawLine(SystemPens.InactiveBorder, textOffset, lineHeight, Width, lineHeight)
             End If
@@ -939,21 +939,20 @@ Namespace UI
         Protected Overrides Sub OnPaint(pevent As PaintEventArgs)
             InvokePaintBackground(Me, pevent)
 
-            pevent.Graphics.SmoothingMode = SmoothingMode.AntiAlias
+            pevent.Graphics.SmoothingMode = SmoothingMode.HighQuality
             Dim state As CheckBoxState = If(CheckState = CheckState.Checked, CheckBoxState.CheckedNormal, CheckBoxState.UncheckedNormal)
             Dim glyphSize As Size = CheckBoxRendererEx.GetGlyphSize(pevent.Graphics, state)
             Dim vPos As Integer = (Height - glyphSize.Height) \ 2
-            Dim hPos As Integer = 1
-            Dim measuredStringHeight As Single = pevent.Graphics.MeasureString(Text, Font).Height
+            Const hPos As Integer = 1
             Dim glyphLocation As New Point(hPos, vPos)
-            Dim textLocation As New Point(hPos + glyphSize.Width + hPos, If(s.UIFallback, CInt(Height / 2.0F - measuredStringHeight / 2.0F), 1 + Height - (Height - CInt(measuredStringHeight)) \ 3))
-            Dim textFlags As TextFormatFlags = TextFormatFlags.SingleLine Or TextFormatFlags.VerticalCenter
+            Dim textLocation As New Point(hPos + glyphSize.Width + hPos, If(g.IsRunningUnderWine, CInt(Height / 2.0F - pevent.Graphics.MeasureString(Text, Font).Height / 2.0F), Height))
+            Const textFlags As TextFormatFlags = TextFormatFlags.SingleLine Or TextFormatFlags.VerticalCenter
             Dim fColor As ColorHSL = If(Checked, _theme.General.Controls.CheckBox.ForeCheckedColor, _theme.General.Controls.CheckBox.ForeColor)
             fColor = If(Enabled, fColor, _theme.General.Controls.CheckBox.ForeDisabledColor)
 
             CheckBoxRendererEx.DrawCheckBox(pevent.Graphics, glyphLocation, state)
 
-            If s.UIFallback Then
+            If g.IsRunningUnderWine Then
                 pevent.Graphics.DrawString(Text, Font, New SolidBrush(fColor), textLocation)
             Else
                 TextRenderer.DrawText(pevent.Graphics, Text, Font, textLocation, fColor, textFlags)
@@ -1548,6 +1547,96 @@ Namespace UI
         End Sub
     End Class
 
+    Public Class ToggleButtonLabel
+        Inherits LabelEx
+
+        Private _state As Boolean = False
+
+        Property State As Boolean
+            Get
+                Return _state
+            End Get
+            Set(value As Boolean)
+                If _state <> value Then
+                    _state = value
+                End If
+                ForeColor = If(_state, LinkOnColor, LinkOffColor)
+            End Set
+        End Property
+
+        Property LinkOnColor As Color
+        Property LinkOffColor As Color
+        Property LinkHoverColor As Color
+        Property ClickAction As Action(Of Boolean)
+
+        Sub New()
+            ApplyTheme()
+
+            AddHandler ThemeManager.CurrentThemeChanged, AddressOf OnThemeChanged
+        End Sub
+
+        Sub New(state As Boolean)
+            _state = state
+            ApplyTheme()
+
+            AddHandler ThemeManager.CurrentThemeChanged, AddressOf OnThemeChanged
+        End Sub
+
+        Protected Overrides Sub Dispose(disposing As Boolean)
+            RemoveHandler ThemeManager.CurrentThemeChanged, AddressOf OnThemeChanged
+            MyBase.Dispose(disposing)
+        End Sub
+
+        Private Function ShouldSerializeLinkOnColor() As Boolean
+            Return LinkOnColor <> Color.Empty
+        End Function
+
+        Private Function ShouldSerializeLinkOffColor() As Boolean
+            Return LinkOffColor <> Color.Empty
+        End Function
+
+        Private Function ShouldSerializeLinkHoverColor() As Boolean
+            Return LinkHoverColor <> Color.Empty
+        End Function
+
+        Overloads Sub OnThemeChanged(theme As Theme)
+            ApplyTheme(theme)
+        End Sub
+
+        Overloads Sub ApplyTheme()
+            ApplyTheme(ThemeManager.CurrentTheme)
+        End Sub
+
+        Overloads Sub ApplyTheme(theme As Theme)
+            If DesignHelp.IsDesignMode Then Exit Sub
+
+            SuspendLayout()
+            BackColor = theme.General.Controls.ToggleButtonLabel.BackColor
+            ForeColor = theme.General.Controls.ToggleButtonLabel.ForeColor
+            LinkOnColor = theme.General.Controls.ToggleButtonLabel.LinkOnForeColor
+            LinkOffColor = theme.General.Controls.ToggleButtonLabel.LinkOffForeColor
+            LinkHoverColor = theme.General.Controls.ToggleButtonLabel.LinkForeHoverColor
+            ForeColor = If(_state, LinkOnColor, LinkOffColor)
+            ResumeLayout()
+        End Sub
+
+        Protected Overrides Sub OnMouseEnter(e As EventArgs)
+            ForeColor = LinkHoverColor
+            MyBase.OnMouseEnter(e)
+        End Sub
+
+        Protected Overrides Sub OnMouseLeave(e As EventArgs)
+            ForeColor = If(_state, LinkOnColor, LinkOffColor)
+            MyBase.OnMouseLeave(e)
+        End Sub
+
+        Protected Overrides Sub OnClick(e As EventArgs)
+            State = Not State
+            MyBase.OnClick(e)
+            ClickAction?.Invoke(State)
+        End Sub
+    End Class
+
     <DefaultEvent("LinkClick")>
     Public Class LinkGroupBox
         Inherits GroupBoxEx
@@ -1642,7 +1731,7 @@ Namespace UI
             Menu.MinimumSize = New Size(Width, 0)
             Dim minItemSize As Integer = Menu.MinimumSize.Width
 
-            Dim allItems = Menu.GetItems().OfType(Of MenuItemEx)
+            Dim allItems = Menu.GetItems().OfType(Of MenuItemEx).ToList()
             Dim selectedItem = allItems.Where(Function(x) Value IsNot Nothing AndAlso Value.Equals(x.Tag)).OrderBy(Function(x) x.Path.Length).FirstOrDefault()
             Dim selectedSubPath = If(selectedItem IsNot Nothing, selectedItem.Path.LeftLast(" | "), "")
             Dim selectedSubSubPath = selectedSubPath.LeftLast(" | ")
@@ -1655,7 +1744,7 @@ Namespace UI
                 item.CheckState = If(Not sameLevel AndAlso (selectedSubPath.Equals(item.Path) OrElse (selectedPathLevel > 1 AndAlso selectedSubSubPath.StartsWith(item.Path))), CheckState.Indeterminate, item.CheckState)
                 item.CheckState = If(item.Path = selectedItem?.Path, CheckState.Checked, item.CheckState)
 
-                Dim desiredFont = FontManager.GetDefaultFont(9, If(item.CheckState = CheckState.Checked, FontStyle.Bold, FontStyle.Regular))
+                Dim desiredFont = FontManager.GetDefaultFont(0, If(item.CheckState = CheckState.Checked, FontStyle.Bold, FontStyle.Regular))
 
                 If Not item.Font.Equals(desiredFont) Then item.Font = desiredFont
             Next
@@ -3604,7 +3693,7 @@ Namespace UI
             Rtb = New RichTextBoxEx(False, True) With {
                 .BorderStyle = BorderStyle.None,
                 .Dock = DockStyle.Fill,
-                .Font = FontManager.GetCodeFont(9),
+                .Font = FontManager.GetCodeFont(-1),
                 .Padding = New Padding(5, 5, 5, 0)
             }
 
@@ -3745,6 +3834,27 @@ Namespace UI
 
         Public Sub New(row As Integer)
             Me.New()
+        End Sub
+    End Class
+
+    <Serializable()>
+    Public Class AudioRowLabel
+        Inherits Label
+
+        Private _row As Integer = 0
+
+        Public Sub New(row As Integer)
+            MyBase.New()
+            _row = row
+            AutoSize = True
+            Anchor = AnchorStyles.Left Or AnchorStyles.Top
+            BorderStyle = BorderStyle.None
+            Location = New Point(0, 0)
+            Margin = New Padding(FontHeight \ 13, FontHeight \ 3, 0, FontHeight \ 10)
+            TabStop = False
+            Text = (row + 1) & "."
+            TextAlign = Drawing.ContentAlignment.BottomRight
+            Visible = p.AudioTracksAvailable > 5
         End Sub
     End Class
 
