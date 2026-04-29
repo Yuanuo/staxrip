@@ -1794,6 +1794,7 @@ Public Class GlobalClass
 
         If selectedSubtitle IsNot Nothing Then
             selectedSubtitle.Enabled = False
+            selectedSubtitle.Default = False
             p.AddHardcodedSubtitleFilter(selectedSubtitle.Path, False)
         End If
     End Sub

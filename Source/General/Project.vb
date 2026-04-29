@@ -333,6 +333,8 @@ Public Class Project
                 Case "srt"
                     filterName = "core.vsfm.TextSubMod"
                 Case "ass"
+                    filterName = "core.vsfm.TextSubMod"
+                Case "ass1"
                     Using td As New TaskDialog(Of String)
                         td.Title = "Please select an ASS renderer"
                         td.AddCommand("core.vsfm.TextSubMod")
