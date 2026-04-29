@@ -191,7 +191,9 @@ Public MustInherit Class Muxer
                 Not fp.Contains("_Temp.") Then
 
                 If p.ConvertSup2Sub AndAlso fp.Ext = "sup" Then Continue For
-                If TypeOf Me Is MP4Muxer AndAlso Not {"idx", "srt", "sub"}.Contains(fp.Ext) Then Continue For
+                If TypeOf Me Is MP4Muxer AndAlso Not {"idx", "srt", "sub", "ass"}.Contains(fp.Ext) Then 'ass for hard-coded-subtitle
+                    Continue For
+                End If
 
                 For Each iSubtitle In Subtitle.Create(fp)
                     If p.PreferredSubtitles <> "" Then
@@ -267,6 +269,20 @@ Public MustInherit Class Muxer
                         CoverFile = fp
                     End If
                 Next
+            End If
+        Next
+
+        Dim coverExts = {"jpg", "jpeg", "png"}
+        Dim coverPats = {p.SourceFile.Base & ".cover.", p.SourceFile.Base & "."}
+        For Each iDir In {p.SourceFile.Dir, p.SourceFile.Dir.Parent}
+            If Not String.IsNullOrWhiteSpace(iDir) Then
+                Dim foundFile = coverExts.SelectMany(Function(ext)
+                                                         Return coverPats.Select(Function(pattern) Path.Combine(iDir, pattern & ext))
+                                                     End Function).FirstOrDefault(Function(path) File.Exists(path))
+                If foundFile IsNot Nothing Then
+                    CoverFile = foundFile
+                    Exit For
+                End If
             End If
         Next
 
@@ -382,9 +398,18 @@ Public Class MP4Muxer
             If st.Enabled AndAlso File.Exists(st.Path) Then
                 Dim def = If(st.Default, ":tkhd=3:group=2", If(subtitleDefaultsSet, ":tkhd=0:group=2", ""))
 
+                ' MP4 not support include ass
+                If st.Path.Ext = "ass" Then
+                    Continue For
+                End If
+
                 If st.Path.Ext = "idx" Then
                     args.Append(" -add """ + st.Path + "#" & (st.IndexIDX + 1) &
                                 ":name=" + Macro.Expand(st.Title) + def + If(st.Forced, ":txtflags=0xC0000000", "") + """")
+                ElseIf st.Path.Ext = "srt" Then
+                    args.Append(" -add """ + st.Path + ":lang=" + st.Language.ThreeLetterCode +
+                                ":name=" + Macro.Expand(st.Title) + If(st.Default, ":group=1", "") + If(st.Forced, ":txtflags=0xC0000000", "") +
+                                ":Layout=0x60x0x-1:hdlr=sbtl" + """") 'for apple devices
                 Else
                     args.Append(" -add """ + st.Path + ":lang=" + st.Language.ThreeLetterCode +
                                 ":name=" + Macro.Expand(st.Title) + def + If(st.Forced, ":txtflags=0xC0000000", "") + """")
