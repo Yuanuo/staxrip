@@ -1,4 +1,4 @@
-﻿
+
 Imports System.Text
 Imports System.Text.RegularExpressions
 Imports System.Xml
@@ -342,7 +342,7 @@ Public Class ffmpegDemuxer
         proj As Project,
         overrideExisting As Boolean)
 
-        Dim outPath = Path.Combine(proj.TempDir, Audio.GetBaseNameForStream(sourcefile, stream) + stream.ExtFull)
+        Dim outPath = Path.Combine(sourcefile.Dir, Audio.GetBaseNameForStream(sourcefile, stream) + stream.ExtFull)
 
         If Not overrideExisting AndAlso outPath.FileExists Then
             Exit Sub
@@ -359,6 +359,12 @@ Public Class ffmpegDemuxer
         If stream.FormatString.ToLowerEx().StartsWith("dts") Then
             If outPath.Ext.ToLowerEx().StartsWith("dts") Then args += $" -f dts"
             args += " -c:a copy"
+        ElseIf outPath.Ext = "wav" Then
+            If stream.BitDepth = 16 Then
+                args += " -c:a pcm_s16le"
+            Else
+                args += " -c:a pcm_s24le"
+            End If
         ElseIf stream.FormatString.ToLowerEx() = "pcm" Then
             Dim bd = stream.BitDepth
             If bd < 16 Then bd = 16
@@ -652,7 +658,7 @@ Public Class MP4BoxDemuxer
             Exit Sub
         End If
 
-        Dim outPath = Path.Combine(proj.TempDir, Audio.GetBaseNameForStream(sourcefile, stream) + stream.ExtFull)
+        Dim outPath = Path.Combine(sourcefile.Dir, Audio.GetBaseNameForStream(sourcefile, stream) + stream.ExtFull)
 
         If Not overrideExisting AndAlso outPath.FileExists Then
             Exit Sub
