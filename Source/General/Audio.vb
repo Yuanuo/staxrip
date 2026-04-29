@@ -69,14 +69,15 @@ Public Class Audio
     End Sub
 
     Shared Function GetBaseNameForStream(filePath As String, stream As AudioStream) As String
-        Dim base = If(p.TempDir?.DirExists() AndAlso New DirectoryInfo(p.TempDir).Name.EndsWith("_temp") AndAlso filePath.Base.StartsWithEx(p.SourceFile.Base),
+        Dim base = If(p.TempDir?.DirExists() AndAlso p.TempDir.EndsWith("_temp\") AndAlso filePath.Base.StartsWithEx(p.SourceFile.Base),
             filePath.Base.Substring(p.SourceFile.Base.Length),
             filePath.Base)
+        base = If(base <> "", base, filePath.Base)
 
         Dim ret = base + " ID" & (stream.Index + 1)
 
         If stream.Language.TwoLetterCode <> "iv" Then
-            ret += $"_[{stream.Language.Name}] ({stream.Language.EnglishName})"
+            ret += " " + stream.Language.EnglishName
         End If
 
         If stream.SBR Then
