@@ -1,4 +1,4 @@
-﻿
+
 Imports System.ComponentModel
 Imports System.Drawing.Design
 Imports System.Drawing.Drawing2D
@@ -3737,7 +3737,7 @@ Partial Public Class MainForm
                 BlockSourceTextBoxTextChanged = False
             End If
 
-            Dim cachePath = If(codeLower.Contains("cachefile") AndAlso p.TempDir <> "", Path.Combine(p.TempDir, g.GetSourceBase + ".ffindex"), p.SourceFile + ".ffindex")
+            Dim cachePath = If(codeLower.Contains("cachefile") AndAlso p.TempDir <> "" AndAlso Not codeLower.Contains("%source_file%.ffindex"), Path.Combine(p.TempDir, g.GetSourceBase + ".ffindex"), p.SourceFile + ".ffindex")
 
             If Not cachePath.FileExists() Then
                 g.ffmsindex(p.SourceFile, cachePath)
