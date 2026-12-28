@@ -937,7 +937,9 @@ Public Class FilterCategory
         Dim cat As FilterCategory = Nothing
         Dim filter As VideoFilter = Nothing
 
-        For Each line In content.SplitLinesNoEmpty
+        For Each line In Regex.Split(content, "\r\n|\r|\n")
+            If line = "" Then Continue For
+
             Dim multiline = line.StartsWith("    ") OrElse line.StartsWith(VB.vbTab)
 
             If line.StartsWith("[") AndAlso line.EndsWith("]") Then
