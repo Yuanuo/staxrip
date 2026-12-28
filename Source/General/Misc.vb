@@ -1740,7 +1740,11 @@ Public Class Subtitle
             Case DefaultSubtitleMode.First
                 If enabledSubs.Count > 0 Then enabledSubs(0).Default = True
             Case DefaultSubtitleMode.Second
-                If enabledSubs.Count > 1 Then enabledSubs(1).Default = True
+                If enabledSubs.Count > 1 Then
+                    enabledSubs(1).Default = True
+                ElseIf enabledSubs.Count > 0 Then
+                    enabledSubs(0).Default = True
+                End If
             Case DefaultSubtitleMode.Default
                 For Each st In enabledSubs
                     If st.Path.Contains("_default") Then st.Default = True
