@@ -272,6 +272,20 @@ Public MustInherit Class Muxer
             End If
         Next
 
+        Dim coverExts = {"jpg", "jpeg", "png"}
+        Dim coverPats = {p.SourceFile.Base & ".cover.", p.SourceFile.Base & "."}
+        For Each iDir In {p.SourceFile.Dir, p.SourceFile.Dir.Parent}
+            If Not String.IsNullOrWhiteSpace(iDir) Then
+                Dim foundFile = coverExts.SelectMany(Function(ext)
+                                                         Return coverPats.Select(Function(pattern) Path.Combine(iDir, pattern & ext))
+                                                     End Function).FirstOrDefault(Function(path) File.Exists(path))
+                If foundFile IsNot Nothing Then
+                    CoverFile = foundFile
+                    Exit For
+                End If
+            End If
+        Next
+
         If AdditionalGeneralSwitches <> "" AndAlso AdditionalGeneralSwitches.StartsWith(" ") Then
             AdditionalGeneralSwitches = AdditionalGeneralSwitches.TrimStart
         End If
