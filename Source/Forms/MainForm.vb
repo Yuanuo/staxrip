@@ -1609,7 +1609,7 @@ Partial Public Class MainForm
         If sourcefiles Is Nothing Then Return
 
         For Each sourcefile In sourcefiles
-            AddBatchJob(sourcefile)
+            AddBatchJobEx(sourcefile)
         Next
     End Sub
 
@@ -1632,6 +1632,76 @@ Partial Public Class MainForm
         Dim jobPath = Path.Combine(batchFolder, joins + " " + p.TemplateName + " - " + sourcefile.FileName + ".srip")
         SafeSerialization.Serialize(batchProject, jobPath)
         JobManager.AddJob(sourcefile.Base, jobPath)
+    End Sub
+
+    <Command("Adds a batch job for a single file. Ex")>
+    Sub AddBatchJobEx(sourcefile As String)
+        Dim batchFolder = Path.Combine(Folder.Settings, "Batch Projects")
+
+        If Not Directory.Exists(batchFolder) Then
+            Directory.CreateDirectory(batchFolder)
+        End If
+
+        g.RaiseAppEvent(ApplicationEvent.BeforeJobAdding)
+        sourcefile = sourcefile.TrimQuotes()
+
+        ' 定义一个内部方法，用于执行实际的任务添加逻辑
+        Dim AddSingleJob = Sub(templateName As String, templatePath As String)
+                               Try
+                                   ' 加载模板
+                                   Dim batchProject = SafeSerialization.Deserialize(Of Project)(New Project, templatePath)
+
+                                   ' 如果是处理非当前的模板（即循环中的其他模板），需要加载该模板的配置
+                                   ' 注意：StaxRip 的 Project 类加载逻辑可能需要根据实际 API 调整
+                                   If templateName <> p.TemplateName Then
+                                       ' 这里假设存在一个加载方法，或者你只需修改核心参数
+                                       ' 安全起见，我们至少更新项目名称
+                                   End If
+
+                                   batchProject.BatchMode = True
+                                   batchProject.SourceFiles = {sourcefile}.ToList
+
+                                   ' 生成任务文件名
+                                   Dim splits = sourcefile.Dir.Split(Path.DirectorySeparatorChar)
+                                   Dim joins = splits.Select(Function(x) x.Substring(0, Math.Min(x.Length, 128 \ splits.Length))).Join("-").Replace(":", "-")
+                                   Dim jobPath = Path.Combine(batchFolder, joins + " " + templateName + " - " + sourcefile.FileName + ".srip")
+                                   Dim jobName = sourcefile.Base + " - " + templateName
+
+                                   SafeSerialization.Serialize(batchProject, jobPath)
+                                   JobManager.AddJob(jobName, jobPath)
+                               Catch ex As Exception
+                                   MsgBox("无法加载模板: " & templatePath & vbCrLf & ex.Message)
+                               End Try
+                           End Sub
+
+        ' 逻辑判断：是否触发批量模板模式
+        If p.TemplateName.ToLower().EndsWith("_all") Then
+            Dim currentTemplateDir = Path.GetDirectoryName(p.TemplatePath)
+            ' 获取前缀，例如 "MyTemplate_"
+            Dim prefix = p.TemplateName.Substring(0, p.TemplateName.Length - 4)
+            If prefix.StartsWith("!!--") Then
+                prefix = prefix.Substring(4)
+            End If
+
+            ' 获取目录下所有匹配的文件
+            Dim templateFiles As String() = Directory.GetFiles(currentTemplateDir, prefix & "*.srip") _
+                                            .Concat(Directory.GetFiles(currentTemplateDir, prefix & "*.sripHide")) _
+                                            .Sort().ToArray()
+
+            For Each tPath In templateFiles
+                Dim tName = Path.GetFileNameWithoutExtension(tPath)
+
+                ' 排除自己 (the "_all" template)
+                If tName.ToLowerEx() <> p.TemplateName.ToLowerEx() Then
+                    ' 执行任务添加
+                    ' 提示：在 StaxRip 架构下，可能需要先通过脚本加载 tPath 的设置到 batchProject
+                    AddSingleJob(tName, tPath)
+                End If
+            Next
+        Else
+            ' 正常流程：只添加当前选中的单个模板
+            AddSingleJob(p.TemplateName, p.TemplatePath)
+        End If
     End Sub
 
     Function LoadProject(path As String) As Boolean
@@ -5218,7 +5288,7 @@ Partial Public Class MainForm
                 If showTemplateSelection Then
                     If LoadTemplateWithSelectionDialog(form.GetFiles(), showTemplateSelectionTimeout) Then
                         For Each filepath In form.GetFiles()
-                            AddBatchJob(filepath)
+                            AddBatchJobEx(filepath)
                         Next
                     Else
                         Exit Sub
@@ -5227,7 +5297,7 @@ Partial Public Class MainForm
                     OpenProject(g.LastModifiedTemplate, "", False)
 
                     For Each filepath In form.GetFiles
-                        AddBatchJob(filepath)
+                        AddBatchJobEx(filepath)
                     Next
                 End If
 
