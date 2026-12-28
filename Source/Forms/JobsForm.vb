@@ -260,6 +260,9 @@ Friend Class JobsForm
                                        End If
                                    End Sub
 
+        cms.Add("Group for Joint Encoding", Sub() SetJointGroup(True), Keys.Control Or Keys.G, Function() lv.SelectedItems.Count > 1 AndAlso Not g.IsJobProcessing)
+        cms.Add("Ungroup", Sub() SetJointGroup(False), Keys.Control Or Keys.Shift Or Keys.G, Function() lv.SelectedItems.Count > 0 AndAlso Not g.IsJobProcessing)
+        cms.Add("-")
         cms.Add("Select All", Sub() SelectAll(), Keys.Control Or Keys.S, Function() lv.Items.Count > lv.SelectedItems.Count)
         cms.Add("Select None", Sub() SelectNone(), Keys.Shift Or Keys.S, Function() lv.SelectedItems.Count > 0)
         cms.Add("-")
@@ -421,6 +424,26 @@ Friend Class JobsForm
         Dim filtered = FilteredJobs.Count
 
         Me.Text = $"Jobs ( {filtered} / {all} ) - {g.DefaultCommands.GetApplicationDetails()}"
+    End Sub
+
+    Private Sub SetJointGroup(group As Boolean)
+        Dim items = lv.SelectedItems.Cast(Of ListViewItem)().ToArray()
+        Dim selected = items.Select(Function(i) DirectCast(i.Tag, Job)).ToArray()
+        Try
+            If group AndAlso Not JointEncoding.SameSource(selected) Then
+                MsgWarn("Select jobs with the same single source file.")
+                Return
+            End If
+            Dim id = If(group, Guid.NewGuid().ToString("N"), Nothing)
+            For Each item In items
+                Dim entry = DirectCast(item.Tag, Job)
+                entry.JointId = id
+                item.Text = entry.ToString()
+            Next
+            SaveJobs()
+        Catch ex As Exception
+            g.ShowException(ex)
+        End Try
     End Sub
 
     Sub SaveJobs()

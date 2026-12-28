@@ -249,6 +249,10 @@
     <Compile Include="General\Thumbnailer.vb" />
     <Compile Include="Video\FrameServer.vb" />
     <Compile Include="General\JobManager.vb" />
+    <Compile Include="General\JointEncoding.vb" />
+    <EmbeddedResource Include="General\JointEncoder.py">
+      <LogicalName>StaxRip.JointEncoder.py</LogicalName>
+    </EmbeddedResource>
     <Compile Include="General\LogBuilder.vb" />
     <Compile Include="General\GlobalClass.vb" />
     <Compile Include="General\GlobalCommands.vb" />

@@ -16,6 +16,7 @@ Public Class Proc
     Property Header As String
     Property IntegerFrameOutput As Boolean
     Property IntegerPercentOutput As Boolean
+    Property HasEncoderChildren As Boolean
     Property IsSilent As Boolean
     Property Log As New LogBuilder
     Property OutputFiles As IEnumerable(Of String)
@@ -29,6 +30,7 @@ Public Class Proc
     Property Succeeded As Boolean
     Property TrimChars As Char()
     Property Wait As Boolean
+    Property WhileRunning As Action
 
     Private LogItems As List(Of String)
 
@@ -195,7 +197,21 @@ Public Class Proc
     Sub Kill()
         Try
             If Not Process.HasExited Then
-                If Process.ProcessName = "cmd" Then
+                If HasEncoderChildren Then
+                    Dim children As New List(Of Process)
+                    Try
+                        children = ProcessHelp.GetChilds(Process)
+                    Finally
+                        Process.Kill()
+                    End Try
+                    For Each child In children
+                        Try
+                            If Not child.HasExited Then child.Kill()
+                        Catch ex As InvalidOperationException
+                            ' Already exited on pipe closure.
+                        End Try
+                    Next
+                ElseIf Process.ProcessName = "cmd" Then
                     For Each i In ProcessHelp.GetChilds(Process)
                         If {"conhost", Package.avs2pipemod.Filename.Base(), Package.vspipe.Filename.Base()}.Contains(i.ProcessName) Then
                             Continue For
@@ -317,9 +333,16 @@ Public Class Proc
             End If
 
             If Wait Then
-                Process.WaitForExit()
-                OutputReader?.WaitUtilEOF()
-                ErrorReader?.WaitUtilEOF()
+                Try
+                    WhileRunning?.Invoke()
+                Catch
+                    Kill()
+                    Throw
+                Finally
+                    Process.WaitForExit()
+                    OutputReader?.WaitUtilEOF()
+                    ErrorReader?.WaitUtilEOF()
+                End Try
 
                 ExitCode = Process.ExitCode
 

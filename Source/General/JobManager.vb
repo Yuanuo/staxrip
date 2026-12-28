@@ -7,6 +7,7 @@ Public Class Job
     Property Name As String
     Property Path As String
     Property Active As Boolean
+    <Runtime.Serialization.OptionalField> Public JointId As String
 
     Sub New(name As String, path As String)
         Me.Name = name
@@ -15,7 +16,7 @@ Public Class Job
     End Sub
 
     Public Overrides Function ToString() As String
-        Return Name
+        Return If(String.IsNullOrEmpty(JointId), Name, "[Joint " & JointId.Substring(0, 6) & "] " & Name)
     End Function
 End Class
 
@@ -76,6 +77,19 @@ Public Class JobManager
         SaveJobs(jobs)
     End Sub
 
+    ' Publish the entire family in one write, even if another queue is running.
+    Shared Sub AddFamily(entries As List(Of Job))
+        If entries.Count = 0 Then Return
+        Dim paths As New HashSet(Of String)(entries.Select(Function(j) j.Path), StringComparer.OrdinalIgnoreCase)
+        Dim jobs = GetJobs()
+        jobs.RemoveAll(Function(j) paths.Contains(j.Path))
+        jobs.AddRange(entries)
+        SaveJobs(jobs)
+        For Each entry In entries
+            g.RaiseAppEvent(ApplicationEvent.AfterJobAdded)
+        Next
+    End Sub
+
     Shared Sub AddJob(name As String, path As String, Optional position As Integer = -1)
         Dim jobs = GetJobs()
 
@@ -85,19 +99,20 @@ Public Class JobManager
             End If
         Next
 
+        Dim entry As New Job(name, path)
         If position = -1 Then
-            jobs.Add(New Job(name, path))
+            jobs.Add(entry)
         ElseIf position >= 0 Then
             If jobs.Count > position Then
-                jobs.Insert(position, New Job(name, path))
+                jobs.Insert(position, entry)
             Else
-                jobs.Add(New Job(name, path))
+                jobs.Add(entry)
             End If
         Else
             If -jobs.Count - 1 <= position Then
-                jobs.Insert(jobs.Count + position + 1, New Job(name, path))
+                jobs.Insert(jobs.Count + position + 1, entry)
             Else
-                jobs.Add(New Job(name, path))
+                jobs.Add(entry)
             End If
         End If
 

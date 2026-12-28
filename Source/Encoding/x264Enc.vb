@@ -1280,12 +1280,14 @@ Public Class x264Params
         script As VideoScript,
         targetPath As String,
         includePaths As Boolean,
-        includeExecutable As Boolean) As String
+        includeExecutable As Boolean,
+        Optional jointInput As Boolean = False) As String
 
         ApplyValues(True)
 
         Dim sb As New StringBuilder
         Dim pipeTool = If(p.Script.IsAviSynth, PipingToolAVS, PipingToolVS).ValueText
+        If jointInput Then pipeTool = "jointy4m"
         Dim isSingleChunk = endFrame = 0
 
         If includePaths AndAlso includeExecutable Then
@@ -1369,7 +1371,7 @@ Public Class x264Params
         End If
 
         If includePaths Then
-            Dim dmx = Demuxer.ValueText
+            Dim dmx = If(jointInput, "y4m", Demuxer.ValueText)
 
             If pipeTool = "none" AndAlso FrameServerHelp.IsPortable AndAlso Package.x264Type <> x264Type.Vanilla Then
                 sb.Append(" --synth-lib " + FrameServerHelp.GetSynthPath.Escape)

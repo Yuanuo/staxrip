@@ -1615,6 +1615,10 @@ Partial Public Class MainForm
 
     <Command("Adds a batch job for a single file.")>
     Sub AddBatchJob(sourcefile As String)
+        If JointEncoding.IsFamily(p.TemplateName) Then
+            AddBatchJobEx(sourcefile)
+            Return
+        End If
         Dim batchFolder = Path.Combine(Folder.Settings, "Batch Projects")
 
         If Not Directory.Exists(batchFolder) Then
@@ -1645,19 +1649,15 @@ Partial Public Class MainForm
         g.RaiseAppEvent(ApplicationEvent.BeforeJobAdding)
         sourcefile = sourcefile.TrimQuotes()
 
-        ' 定义一个内部方法，用于执行实际的任务添加逻辑
+        Dim family As New List(Of Job)
+        Dim jointId As String = Nothing
         Dim AddSingleJob = Sub(templateName As String, templatePath As String)
                                Try
                                    ' 加载模板
                                    Dim batchProject = SafeSerialization.Deserialize(Of Project)(New Project, templatePath)
 
-                                   ' 如果是处理非当前的模板（即循环中的其他模板），需要加载该模板的配置
-                                   ' 注意：StaxRip 的 Project 类加载逻辑可能需要根据实际 API 调整
-                                   If templateName <> p.TemplateName Then
-                                       ' 这里假设存在一个加载方法，或者你只需修改核心参数
-                                       ' 安全起见，我们至少更新项目名称
-                                   End If
-
+                                   batchProject.TemplateName = templateName
+                                   batchProject.TemplatePath = templatePath
                                    batchProject.BatchMode = True
                                    batchProject.SourceFiles = {sourcefile}.ToList
 
@@ -1668,14 +1668,15 @@ Partial Public Class MainForm
                                    Dim jobName = sourcefile.Base + " - " + templateName
 
                                    SafeSerialization.Serialize(batchProject, jobPath)
-                                   JobManager.AddJob(jobName, jobPath)
+                                   family.Add(New Job(jobName, jobPath) With {.JointId = jointId})
                                Catch ex As Exception
                                    MsgBox("无法加载模板: " & templatePath & vbCrLf & ex.Message)
                                End Try
                            End Sub
 
         ' 逻辑判断：是否触发批量模板模式
-        If p.TemplateName.ToLower().EndsWith("_all") Then
+        If JointEncoding.IsFamily(p.TemplateName) Then
+            jointId = Guid.NewGuid().ToString("N")
             Dim currentTemplateDir = Path.GetDirectoryName(p.TemplatePath)
             ' 获取前缀，例如 "MyTemplate_"
             Dim prefix = p.TemplateName.Substring(0, p.TemplateName.Length - 4)
@@ -1691,10 +1692,7 @@ Partial Public Class MainForm
             For Each tPath In templateFiles
                 Dim tName = Path.GetFileNameWithoutExtension(tPath)
 
-                ' 排除自己 (the "_all" template)
-                If tName.ToLowerEx() <> p.TemplateName.ToLowerEx() Then
-                    ' 执行任务添加
-                    ' 提示：在 StaxRip 架构下，可能需要先通过脚本加载 tPath 的设置到 batchProject
+                If Not JointEncoding.IsFamily(tName) Then
                     AddSingleJob(tName, tPath)
                 End If
             Next
@@ -1702,6 +1700,7 @@ Partial Public Class MainForm
             ' 正常流程：只添加当前选中的单个模板
             AddSingleJob(p.TemplateName, p.TemplatePath)
         End If
+        JobManager.AddFamily(family)
     End Sub
 
     Function LoadProject(path As String) As Boolean
@@ -3050,6 +3049,11 @@ Partial Public Class MainForm
         End If
 
         Dim sourceInfo = p.SourceScript.Info
+        ' ProRes MOV often has no MediaInfo BitDepth. Use the decoded source before adding filters.
+        Dim missingDepth = p.SourceVideoBitDepth = 0
+        If missingDepth AndAlso sourceInfo.BitDepth > 0 Then
+            p.SourceVideoBitDepth = sourceInfo.BitDepth
+        End If
 
         If p.FixFrameRate Then
             Dim fixedFrameRate = FixFrameRate(sourceInfo.FrameRateNum, sourceInfo.FrameRateDen)
@@ -3083,7 +3087,13 @@ Partial Public Class MainForm
             If editVS Then
                 Dim sourceHeight = MediaInfo.GetVideo(p.LastOriginalSourceFile, "Height").ToInt
                 Dim matrix = If(sourceHeight = 0 OrElse sourceHeight > 576, "709", "470bg")
-                Dim format = If(p.SourceVideoBitDepth = 10, "YUV420P10", "YUV420P8")
+                Dim keepTen = p.SourceVideoBitDepth = 10
+                If missingDepth AndAlso keepTen AndAlso TypeOf p.VideoEncoder Is x264Enc AndAlso p.ConvertToBits = ConvertTo420BitDepth.None Then
+                    ' Preserve the existing 8-bit x264 delivery unless the template requests 10-bit.
+                    Dim x = DirectCast(p.VideoEncoder, x264Enc).Params
+                    keepTen = x.Items.Any(Function(i) i.Switch = "--output-depth" AndAlso i.GetArgs() = "--output-depth 10")
+                End If
+                Dim format = If(keepTen, "YUV420P10", "YUV420P8")
                 If p.ConvertToBits <> ConvertTo420BitDepth.None AndAlso p.ConvertToBits <> p.SourceVideoBitDepth Then
                     format = "YUV420P" & (p.ConvertToBits + 0)
                     bitDepthAdjusted = True

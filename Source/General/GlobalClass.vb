@@ -493,14 +493,21 @@ Public Class GlobalClass
         Dim jobPath = jobs(0).Path
 
         Try
-            JobManager.ActivateJob(jobPath, False)
-            g.MainForm.OpenProject(jobPath, False)
+            Dim group = JointEncoding.Members(jobs.ToArray())
+            If group.Length = 1 Then
+                JobManager.ActivateJob(jobPath, False)
+                g.MainForm.OpenProject(jobPath, False)
+            End If
 
             If s.PreventStandby Then
                 PowerRequest.SuppressStandby()
             End If
 
-            ProcessJob(jobPath)
+            If group.Length > 1 Then
+                JointEncoding.Run(group)
+            Else
+                ProcessJob(jobPath)
+            End If
             jobs = JobManager.GetJobs
 
             If jobs.Count = 0 Then
@@ -539,96 +546,119 @@ Public Class GlobalClass
         End Try
     End Sub
 
-    Sub ProcessJob(jobPath As String)
-        Try
-            If Not File.Exists(jobPath) Then
-                g.RunTask(Sub() MsgError("Project file not found!", $"'{jobPath}'{BR}could not be found and got skipped!"))
-                Exit Sub
+    Function PrepareJob(jobPath As String) As Boolean
+        If Not File.Exists(jobPath) Then
+            g.RunTask(Sub() MsgError("Project file not found!", $"'{jobPath}'{BR}could not be found and got skipped!"))
+            Return False
+        End If
+
+        g.RaiseAppEvent(ApplicationEvent.BeforeJobProcessed)
+
+        If p.BatchMode Then
+            Dim missingFiles = p.SourceFiles.Where(Function(srcFile) Not srcFile.FileExists)
+
+            If missingFiles.Count > 0 Then
+                g.RunTask(Sub() MsgError("Source file not found!", $"{missingFiles.Join(BR)}{BR}could not be found and got skipped!"))
+                Return False
             End If
 
-            g.RaiseAppEvent(ApplicationEvent.BeforeJobProcessed)
+            g.MainForm.OpenVideoSourceFiles(p.SourceFiles, True, True, s.ErrorMessageTimeout)
+            g.ProjectPath = Path.Combine(p.TempDir, p.TargetFile.Base + ".srip")
+            p.BatchMode = False
+            g.MainForm.SaveProjectPath(g.ProjectPath)
+        Else
+            If Not File.Exists(p.SourceFile) Then
+                g.RunTask(Sub() MsgError("Source file not found!", $"'{p.SourceFile}'{BR}could not be found and got skipped!"))
+                Return False
+            End If
+        End If
 
-            Dim startTime = DateTime.Now
+        g.RaiseAppEvent(ApplicationEvent.BeforeProcessing)
 
-            If p.BatchMode Then
-                Dim missingFiles = p.SourceFiles.Where(Function(srcFile) Not srcFile.FileExists)
+        Log.WriteEnvironment()
+        Log.WriteConfiguration()
 
-                If missingFiles.Count > 0 Then
-                    g.RunTask(Sub() MsgError("Source file not found!", $"{missingFiles.Join(BR)}{BR}could not be found and got skipped!"))
-                    Exit Sub
-                End If
+        Dim summary = MediaInfo.GetSummary(p.SourceFile)
+        If Not Log.ToString().Contains(summary) Then
+            Log.WriteHeader("Media Info Source File")
+            For Each i In p.SourceFiles
+                Log.WriteLine(i)
+            Next
+            Log.WriteLine(BR + MediaInfo.GetSummary(p.SourceFile))
+        End If
 
-                g.MainForm.OpenVideoSourceFiles(p.SourceFiles, True, True, s.ErrorMessageTimeout)
-                g.ProjectPath = Path.Combine(p.TempDir, p.TargetFile.Base + ".srip")
-                p.BatchMode = False
-                g.MainForm.SaveProjectPath(g.ProjectPath)
+        Log.WriteHeader($"{p.Script.Engine} Script")
+        Log.WriteLine(p.Script.GetFullScript)
+
+        p.Script.Synchronize(False, False)
+        If p.Script.Error <> "" Then
+            Throw New ErrorAbortException($"{p.Script.Engine} Script Error", p.Script.Error)
+        End If
+
+        Log.WriteHeader("Source Script Info")
+        Log.WriteLine(p.SourceScript.GetInfo().GetInfoText(-1))
+        Log.WriteHeader("Target Script Info")
+        Log.WriteLine(p.Script.Info.GetInfoText(-1))
+
+        g.MainForm.Hide()
+
+        Return True
+    End Function
+
+    Private Function AudioActions() As List(Of Action)
+        Dim actions As New List(Of Action)
+
+        For Each track In p.AudioTracks
+            Dim temp = track.AudioProfile
+
+            If p.SkipAudioEncoding AndAlso File.Exists(track.AudioProfile.GetOutputFile()) Then
+                track.AudioProfile.File = track.AudioProfile.GetOutputFile()
             Else
-                If Not File.Exists(p.SourceFile) Then
-                    g.RunTask(Sub() MsgError("Source file not found!", $"'{p.SourceFile}'{BR}could not be found and got skipped!"))
-                    Exit Sub
-                End If
+                actions.Add(Sub()
+                                Audio.Process(temp)
+                                temp.Encode()
+                            End Sub)
             End If
+        Next
 
-            g.RaiseAppEvent(ApplicationEvent.BeforeProcessing)
+        For Each track In p.AudioFiles
+            Dim temp = track
 
-            Log.WriteEnvironment()
-            Log.WriteConfiguration()
-
-            Dim summary = MediaInfo.GetSummary(p.SourceFile)
-            If Not Log.ToString().Contains(summary) Then
-                Log.WriteHeader("Media Info Source File")
-                For Each i In p.SourceFiles
-                    Log.WriteLine(i)
-                Next
-                Log.WriteLine(BR + MediaInfo.GetSummary(p.SourceFile))
+            If p.SkipAudioEncoding AndAlso File.Exists(track.GetOutputFile()) Then
+                track.File = track.GetOutputFile()
+            Else
+                actions.Add(Sub()
+                                Audio.Process(temp)
+                                temp.Encode()
+                            End Sub)
             End If
+        Next
 
-            Log.WriteHeader($"{p.Script.Engine} Script")
-            Log.WriteLine(p.Script.GetFullScript)
+        actions.Add(Sub() Subtitle.Cut(p.VideoEncoder.Muxer.Subtitles))
 
-            p.Script.Synchronize(False, False)
-            If p.Script.Error <> "" Then
-                Throw New ErrorAbortException($"{p.Script.Engine} Script Error", p.Script.Error)
-            End If
+        Return actions
+    End Function
 
-            Log.WriteHeader("Source Script Info")
-            Log.WriteLine(p.SourceScript.GetInfo().GetInfoText(-1))
-            Log.WriteHeader("Target Script Info")
-            Log.WriteLine(p.Script.Info.GetInfoText(-1))
+    Private Sub RunActions(actions As List(Of Action))
+        Try
+            Parallel.Invoke(New ParallelOptions With {.MaxDegreeOfParallelism = s.ParallelProcsNum}, actions.ToArray)
+        Catch ex As AggregateException
+            ExceptionDispatchInfo.Capture(ex.InnerExceptions(0)).Throw()
+        End Try
+    End Sub
 
-            g.MainForm.Hide()
+    Friend Sub ProcessJointAudio()
+        RunActions(AudioActions())
+        Log.Save()
+    End Sub
 
-            Dim actions As New List(Of Action)
+    Sub ProcessJob(jobPath As String, Optional prepared As Boolean = False, Optional videoDone As Boolean = False, Optional started As DateTime = Nothing, Optional allowCleanup As Boolean = True, Optional audioDone As Boolean = False)
+        Try
+            Dim startTime = If(started = Nothing, DateTime.Now, started)
+            If Not prepared AndAlso Not PrepareJob(jobPath) Then Return
 
-            For Each track In p.AudioTracks
-                Dim temp = track.AudioProfile
-
-                If p.SkipAudioEncoding AndAlso File.Exists(track.AudioProfile.GetOutputFile()) Then
-                    track.AudioProfile.File = track.AudioProfile.GetOutputFile()
-                Else
-                    actions.Add(Sub()
-                                    Audio.Process(temp)
-                                    temp.Encode()
-                                End Sub)
-                End If
-            Next
-
-            For Each track In p.AudioFiles
-                Dim temp = track
-
-                If p.SkipAudioEncoding AndAlso File.Exists(track.GetOutputFile()) Then
-                    track.File = track.GetOutputFile()
-                Else
-                    actions.Add(Sub()
-                                    Audio.Process(temp)
-                                    temp.Encode()
-                                End Sub)
-                End If
-            Next
-
-            actions.Add(Sub() Subtitle.Cut(p.VideoEncoder.Muxer.Subtitles))
-
-            If CanEncodeVideo() Then
+            Dim actions = If(audioDone, New List(Of Action), AudioActions())
+            If Not videoDone AndAlso CanEncodeVideo() Then
                 If p.VideoEncoder.CanChunkEncode Then
                     p.Script.Synchronize()
 
@@ -647,11 +677,7 @@ Public Class GlobalClass
                 End If
             End If
 
-            Try
-                Parallel.Invoke(New ParallelOptions With {.MaxDegreeOfParallelism = s.ParallelProcsNum}, actions.ToArray)
-            Catch ex As AggregateException
-                ExceptionDispatchInfo.Capture(ex.InnerExceptions(0)).Throw()
-            End Try
+            If actions.Count > 0 Then RunActions(actions)
 
             Log.Save()
             p.VideoEncoder.AfterEncoding()
@@ -744,7 +770,7 @@ Public Class GlobalClass
             g.ArchiveLogFile(Log.GetPath())
             g.RaiseAppEvent(ApplicationEvent.AfterJobProcessed)
             JobManager.RemoveJob(jobPath)
-            If deleteTempFiles Then g.DeleteTempFiles()
+            If deleteTempFiles AndAlso allowCleanup Then g.DeleteTempFiles()
             If jobPath.StartsWith(Path.Combine(Folder.Settings, "Batch Projects")) Then File.Delete(jobPath)
         Catch ex As SkipException
             Log.Save()

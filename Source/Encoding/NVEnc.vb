@@ -2196,6 +2196,10 @@ Public Class NVEncParams
     End Sub
 
     Overrides Function GetCommandLine(includePaths As Boolean, includeExe As Boolean, Optional pass As Integer = 1) As String
+        Return BuildCommandLine(includePaths, includeExe, False)
+    End Function
+
+    Function BuildCommandLine(includePaths As Boolean, includeExe As Boolean, jointInput As Boolean) As String
         Dim ret As String = ""
         Dim sourcePath As String = ""
         Dim targetPath = p.VideoEncoder.OutputPath.ChangeExt(p.VideoEncoder.OutputExt)
@@ -2206,9 +2210,9 @@ Public Class NVEncParams
 
         Select Case Decoder.ValueText
             Case "avs"
-                sourcePath = p.Script.Path
+                sourcePath = If(jointInput, "-", p.Script.Path)
 
-                If includePaths AndAlso FrameServerHelp.IsPortable Then
+                If Not jointInput AndAlso includePaths AndAlso FrameServerHelp.IsPortable Then
                     ret += " --avsdll " + Package.AviSynth.Path.Escape
                 End If
             Case "avhw"
