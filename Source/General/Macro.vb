@@ -350,6 +350,18 @@ Public Class Macro
 
         If value.Contains("%") Then
             If value.Contains("%empty%") Then value = value.Replace("%empty%", "")
+        If value.Contains("_dir%") Then value = value.Replace("_dir%", "_dir%\")
+        If value.Contains("_dir_parent%") Then value = value.Replace("_dir_parent%", "_dir_parent%\")
+        If value.Contains("\\") Then value = value.Replace("\\", "\")
+
+        If value.Contains("%source_name_base%") Then
+            If proj.SourceFile.Base.IndexOf("】") > -1 Then
+                value = value.Replace("%source_name_base%", Regex.Replace(proj.SourceFile.Base, "】.*", "】"))
+            Else
+                value = value.Replace("%source_name_base%", Regex.Replace(proj.SourceFile.Base, "\d+$", ""))
+            End If
+        End If
+
             If value.Contains("%current_date%") Then value = value.Replace("%current_date%", Date.Now.ToString("yyyy-MM-dd"))
             If value.Contains("%current_time%") Then value = value.Replace("%current_time%", Date.Now.ToString("hh-mm-ss"))
             If value.Contains("%current_time24%") Then value = value.Replace("%current_time24%", Date.Now.ToString("HH-mm-ss"))

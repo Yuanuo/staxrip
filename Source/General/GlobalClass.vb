@@ -1409,7 +1409,7 @@ Public Class GlobalClass
                     p.TempDir = If(New DirectoryInfo(p.SourceFile.Dir).Name.EndsWithEx("_temp"), p.SourceFile.Dir, Path.Combine(p.SourceFile.Dir, p.SourceFile.Base + p.SourceFile.ExtFull + "_temp"))
                 End If
 
-                p.TempDir = p.TempDir.FixDir
+                'p.TempDir = p.TempDir.FixDir
 
                 If Not Directory.Exists(p.TempDir) Then
                     Try
