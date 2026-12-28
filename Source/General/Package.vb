@@ -304,7 +304,7 @@ Public Class Package
 
     Shared Property VapourSynth As Package = Add(New Package With {
         .Name = "VapourSynth",
-        .Filename = "vapoursynth.dll",
+        .Filename = "libvapoursynth.dll",
         .Description = "Video processing Python scripting library.",
         .WebURL = "https://www.vapoursynth.com",
         .HelpURL = "https://www.vapoursynth.com/doc",
@@ -888,10 +888,9 @@ Public Class Package
     Shared Property VSFilterMod As Package = Add(New PluginPackage With {
         .Name = "VSFilterMod",
         .Filename = "VSFilterMod.dll",
-        .Description = "AviSynth and VapourSynth subtitle plugin with support for vobsub srt and ass.",
-        .WebURL = "https://github.com/kedaitinh12/VSFilterMod",
-        .DownloadURL = "https://github.com/kedaitinh12/VSFilterMod/releases",
-        .AvsFilterNames = {"VobSub", "TextSubMod"},
+        .Description = "VSFilterMod with VapourSynth interface added",
+        .WebURL = "https://github.com/Masaiki/VSFilterMod",
+        .DownloadURL = "https://github.com/Masaiki/VSFilterMod/releases",
         .VsFilterNames = {"vsfm.VobSub", "vsfm.TextSubMod"}})
 
     Shared Property SangNom2 As Package = Add(New PluginPackage With {
@@ -3091,6 +3090,8 @@ Public Class Package
                 If s.Storage Is Nothing OrElse size <> s.Storage.GetInt("x264 size") Then
                     Dim output = ProcessHelp.GetConsoleOutput(filePath, "--version", False)
 
+                    If String.IsNullOrWhiteSpace(output) Then output = ProcessHelp.GetConsoleOutput(filePath, "--version", True)
+
                     If output.Contains("Patman") Then
                         type = x264Type.Patman
                     ElseIf output.Contains("DJATOM") Then
@@ -3119,14 +3120,16 @@ Public Class Package
                 Dim type As x265Type
 
                 If s.Storage Is Nothing OrElse size <> s.Storage.GetInt("x265 size") Then
-                    Dim output = ProcessHelp.GetConsoleOutput(filePath, "--version", True)
+                    Dim output = ProcessHelp.GetConsoleOutput(filePath, "--version", False)
 
-                    If output.Contains("DJATOM") Then
+                    If String.IsNullOrWhiteSpace(output) Then output = ProcessHelp.GetConsoleOutput(filePath, "--version", True)
+
+                    If output.Contains("Patman") Then
+                        type = x265Type.Patman
+                    ElseIf output.Contains("DJATOM") Then
                         type = x265Type.DJATOM
                     ElseIf output.Contains("JPSDR") Then
                         type = x265Type.JPSDR
-                    ElseIf output.Contains("Patman") Then
-                        type = x265Type.Patman
                     Else
                         type = x265Type.Vanilla
                     End If
@@ -3191,7 +3194,7 @@ Public Class Package
             End If
         End If
 
-        Return GetPathFromLocation(IO.Path.Combine("FrameServer", "VapourSynth", "lib", "site-packages")).Dir
+        Return GetPathFromLocation(IO.Path.Combine("FrameServer", "VapourSynth", "Lib", "site-packages", "vapoursynth")).Dir
     End Function
 
     Function GetVapourSynthPipeHintDir() As String
@@ -3203,7 +3206,7 @@ Public Class Package
             End If
         End If
 
-        Return GetPathFromLocation(IO.Path.Combine("FrameServer", "VapourSynth")).Dir
+        Return GetPathFromLocation(IO.Path.Combine("FrameServer", "VapourSynth", "Lib", "site-packages", "vapoursynth")).Dir
     End Function
 
     Shared Function GetPythonHintDir() As String

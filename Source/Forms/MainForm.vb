@@ -1725,7 +1725,7 @@ Partial Public Class MainForm
 
             dialog.FileName = If(p.SourceFile <> "", p.TargetFile.Base, "Untitled")
 
-            dialog.Filter = "StaxRip Project Files (*.srip)|*.srip"
+            dialog.Filter = $"StaxRip Project Files (*.srip)|*.srip"
 
             If dialog.ShowDialog() = DialogResult.OK Then
                 If Not dialog.FileName.ToLowerInvariant.EndsWith(".srip") Then
@@ -1736,6 +1736,45 @@ Partial Public Class MainForm
                 Return True
             End If
         End Using
+    End Function
+
+    Function OpenSaveTemplateDialog() As Boolean
+        If p.SourceFile = "" Then
+            Using dialog As New SaveFileDialog
+                Dim tp As String
+                Try
+                    Dim dirName = Path.GetDirectoryName(p.TemplatePath)
+                    If Directory.Exists(dirName) Then tp = dirName
+                Catch ex As Exception
+                    tp = Folder.Template
+                End Try
+                
+                dialog.SetInitDir(tp)
+
+                dialog.FileName = If(p.TemplateName <> "", p.TemplateName, "Untitled")
+                dialog.Filter = $"StaxRip Template Files (*.srip)|*.srip"
+
+                If dialog.ShowDialog() = DialogResult.OK Then
+                    Dim fp = Path.GetFullPath(dialog.FileName)
+
+                    If Not fp.StartsWith(Folder.Template, StringComparison.OrdinalIgnoreCase) Then
+                        If MsgQuestion("Saving outside Template Folder", "You are going to save the template outside of the Template Folder, so this template won't be able to be used!", TaskButton.OkCancel) = DialogResult.Cancel Then
+                            Return False
+                        End If
+                    End If
+                    
+                    If Not fp.ToLower.EndsWith(".srip") Then
+                        fp += ".srip"
+                    End If
+
+                    SaveProjectPath(fp)
+                    UpdateTemplatesMenuAsync()
+                    Return True
+                End If
+            End Using
+        Else
+            MsgWarn("A template cannot be created after a source file was opened.")
+        End If
     End Function
 
     Sub SetBindings(proj As Project, add As Boolean)
@@ -2048,7 +2087,7 @@ Partial Public Class MainForm
         Dim preferredAudios = p.PreferredAudio.ToLowerInvariant().SplitNoEmptyAndWhiteSpace(",", ";", " ")
         Dim selectedAudios = preferredAudios.Concat(setLanguages.Distinct().Except(preferredAudios)).ToList()
 
-        Dim audioTracks As New List(Of (FilePath As String, Language As Language, Title As String, Stream As AudioStream))
+        Dim audioTracks As New List(Of (FilePath As String, Language As Language, Stream As AudioStream))
 
         Dim addAudioTrack = Sub(groupIndex As Integer, pathIndex As Integer)
                                 If groupedAudioFiles.Count <= groupIndex Then Exit Sub
@@ -2058,10 +2097,8 @@ Partial Public Class MainForm
 
                                 Dim filePath = groupedAudioFiles(groupIndex)(pathIndex)
                                 Dim baseName = filePath.Base().UnescapeIllegalFileSysChars()
-                                Dim titleMatch = Regex.Match(baseName, "\{(.+)\}", RegexOptions.IgnoreCase)
-                                Dim title = If(titleMatch.Success, titleMatch.Groups(1).Value, "")
 
-                                audioTracks.Add((filePath, groupedAudioFiles(groupIndex).Key, title, Nothing))
+                                audioTracks.Add((filePath, groupedAudioFiles(groupIndex).Key, Nothing))
                             End Sub
 
         Dim audioStreams = New MediaInfo(p.SourceFile)?.AudioStreams
@@ -2069,9 +2106,9 @@ Partial Public Class MainForm
                                  If index >= audioStreams.Count Then Exit Sub
                                  If audioStreams(index) Is Nothing Then Exit Sub
                                  If p.DemuxAudio = DemuxMode.Dialog Then Exit Sub
-                                 If s.Demuxers.Any(Function (x) x.Active AndAlso TypeOf x Is eac3toDemuxer AndAlso x.InputExtensions.Contains(p.SourceFile.Ext())) Then Exit Sub
+                                 If s.Demuxers.Any(Function(x) x.Active AndAlso TypeOf x Is eac3toDemuxer AndAlso x.InputExtensions.Contains(p.SourceFile.Ext())) Then Exit Sub
 
-                                 audioTracks.Add((audioStreams(index).Name, audioStreams(index).Language, audioStreams(index).Title, audioStreams(index)))
+                                 audioTracks.Add((audioStreams(index).Name, audioStreams(index).Language, audioStreams(index)))
                              End Sub
 
 
@@ -2136,7 +2173,7 @@ Partial Public Class MainForm
             End If
         Next
 
-        Dim addTrack = Sub(source As (FilePath As String, Language As Language, Title As String, Stream As AudioStream), dest As AudioTrack)
+        Dim addTrack = Sub(source As (FilePath As String, Language As Language, Stream As AudioStream), dest As AudioTrack)
                            If source.FilePath = "" Then Return
                            If dest Is Nothing Then Return
 
@@ -2181,7 +2218,7 @@ Partial Public Class MainForm
     End Sub
 
     Function GetAudioTextBox(ap As AudioProfile) As TextEdit
-        Return p.AudioTracks.FirstOrDefault(Function (x) x.AudioProfile Is ap)?.TextEdit
+        Return p.AudioTracks.FirstOrDefault(Function(x) x.AudioProfile Is ap)?.TextEdit
     End Function
 
     Dim BlockAudioTextChanged As Boolean
@@ -2203,10 +2240,14 @@ Partial Public Class MainForm
                         ap.Delay += g.ExtractDelay(ap.File)
                     End If
 
-                    If ap.StreamName = "" AndAlso ap.File.Contains("{") Then
-                        Dim title = ap.File.Right("{")
-                        ap.StreamName = title.Left("}").UnescapeIllegalFileSysChars
+                    If p.TakeOverAudioName Then
+                        If ap.StreamName = "" AndAlso ap.File.Contains("{") Then
+                            ap.StreamName = g.ExtractTrackNameFromFilename(ap.File)
+                        End If
                     End If
+
+                    If p.TakeOverAudioDefault Then ap.Default = ( ap.Stream IsNot Nothing AndAlso ap.Stream.Default) OrElse g.ExtractDefaultFlagFromFilename(ap.File)
+                    If p.TakeOverAudioForced Then ap.Forced = ( ap.Stream IsNot Nothing AndAlso ap.Stream.Forced) OrElse g.ExtractForcedFlagFromFilename(ap.File)
                 End If
 
                 ap.SetStreamOrLanguage()
@@ -3139,13 +3180,15 @@ Partial Public Class MainForm
         If p.AutoCropMode = AutoCropMode.DolbyVisionOnly OrElse p.AutoCropMode = AutoCropMode.Always Then
             p.SourceScript.Synchronize(True, True, True)
 
-            If p.HdrDolbyVisionMetadataFile IsNot Nothing AndAlso p.VideoEncoder.IsDolbyVisionSet Then
+            Dim useDvOnly = p.HdrDolbyVisionMetadataFile IsNot Nothing AndAlso p.VideoEncoder.IsDolbyVisionSet AndAlso p.HdrDolbyVisionMetadataFile.Crop <> Padding.Empty
+
+            If useDvOnly Then
                 Dim c = p.HdrDolbyVisionMetadataFile.Crop
                 Dim sm = If(p.AutoCropDolbyVisionSideMode = AutoCropDolbyVisionSideMode.NoOverride, p.AutoCropSideMode, AutoCropSideMode.All)
                 If p.AutoCropDolbyVisionSideMode = AutoCropDolbyVisionSideMode.Horizontal Then sm = AutoCropSideMode.Horizontal
                 If p.AutoCropDolbyVisionSideMode = AutoCropDolbyVisionSideMode.Vertical Then sm = AutoCropSideMode.Vertical
                 g.SetCrop(c.Left, c.Top, c.Right, c.Bottom, sm, p.ForcedOutputModDirection, True)
-            ElseIf p.AutoCropMode = AutoCropMode.Always Then
+            ElseIf p.AutoCropMode <> AutoCropMode.Disabled Then
                 Dim info = p.SourceScript.Info
                 Dim selectionMode = Convert.ToInt32(p.AutoCropFrameSelectionMode)
                 Dim selectionValue = If(p.AutoCropFrameSelectionMode = AutoCropFrameSelectionMode.FrameInterval, p.AutoCropFrameIntervalFrameSelection, p.AutoCropFixedFramesFrameSelection)
@@ -3707,13 +3750,13 @@ Partial Public Class MainForm
         Dim searchTask = Task.Run(Sub()
                                       Try
                                           files = Directory.GetFiles(sourcePath.Dir(), $"{sourcePath.Base}*.*", SearchOption.TopDirectoryOnly)
-                                          jsonFile = files.FirstOrDefault(Function (x) {"json"}.Contains(x.Ext) AndAlso Not x.Base.EndsWithAny("_L5", "_Config"))
-                                          rpuFile = files.FirstOrDefault(Function (x) {"bin", "rpu"}.Contains(x.Ext) AndAlso Not x.Base.EndsWith("_Cropped"))
+                                          jsonFile = files.FirstOrDefault(Function(x) {"json"}.Contains(x.Ext) AndAlso Not x.Base.EndsWithAny("_L5", "_Config"))
+                                          rpuFile = files.FirstOrDefault(Function(x) {"bin", "rpu"}.Contains(x.Ext) AndAlso Not x.Base.EndsWith("_Cropped"))
 
                                           If Not String.IsNullOrWhiteSpace(proj.TempDir) AndAlso String.IsNullOrWhiteSpace(jsonFile) AndAlso String.IsNullOrWhiteSpace(rpuFile) Then
                                               files = Directory.GetFiles(proj.TempDir, "*.*", SearchOption.TopDirectoryOnly)
-                                              jsonFile = If(String.IsNullOrWhiteSpace(jsonFile), files.FirstOrDefault(Function (x) {"json"}.Contains(x.Ext) AndAlso Not x.Base.EndsWithAny("_L5", "_Config")), jsonFile)
-                                              rpuFile = If(String.IsNullOrWhiteSpace(rpuFile), files.FirstOrDefault(Function (x) {"bin", "rpu"}.Contains(x.Ext) AndAlso Not x.Base.EndsWith("_Cropped")), rpuFile)
+                                              jsonFile = If(String.IsNullOrWhiteSpace(jsonFile), files.FirstOrDefault(Function(x) {"json"}.Contains(x.Ext) AndAlso Not x.Base.EndsWithAny("_L5", "_Config")), jsonFile)
+                                              rpuFile = If(String.IsNullOrWhiteSpace(rpuFile), files.FirstOrDefault(Function(x) {"bin", "rpu"}.Contains(x.Ext) AndAlso Not x.Base.EndsWith("_Cropped")), rpuFile)
                                           End If
                                       Catch ex As Exception
                                           Log.WriteLine(ex.Message)
@@ -3841,6 +3884,35 @@ Partial Public Class MainForm
                     proc.Start()
                 End Using
             End If
+        ElseIf codeLower.Contains("bsvideosource(") OrElse codeLower.Contains("bs.videosource(") Then
+            If FileTypes.VideoIndex.Contains(p.SourceFile.Ext) Then
+                p.SourceFile = p.LastOriginalSourceFile
+                BlockSourceTextBoxTextChanged = True
+                tbSourceFile.Text = p.SourceFile
+                BlockSourceTextBoxTextChanged = False
+            End If
+
+            Dim cacheBase = If(codeLower.Contains("cachepath") AndAlso p.TempDir <> "", Path.Combine(p.TempDir, g.GetSourceBase), p.SourceFile)
+            Dim cachePath = cacheBase + ".0.bsindex"
+
+            If Not cachePath.FileExists() Then
+                Using proc As New Proc
+                    proc.Header = "Index BestSource"
+                    proc.Encoding = Encoding.UTF8
+                    proc.SkipStrings = {"Creating bsindex"}
+
+                    If p.Script.IsAviSynth Then
+                        proc.File = Package.ffmpeg.Path
+                        proc.Arguments = "-i " + p.Script.Path.LongPathPrefix.Escape + " -hide_banner"
+                    Else
+                        proc.File = Package.vspipe.Path
+                        proc.Arguments = p.Script.Path.Escape + " NUL -i"
+                    End If
+
+                    proc.AllowedExitCodes = {0, 1}
+                    proc.Start()
+                End Using
+            End If
         ElseIf codeLower.Contains("lsmashvideosource(") OrElse
             codeLower.Contains("libavsmashsource(") OrElse
             codeLower.Contains("directshowsource(") OrElse
@@ -3904,6 +3976,8 @@ Partial Public Class MainForm
                 Exit Sub
             End If
             p.Log.Clear()
+            p.TemplateName = path.Base()
+            p.TemplatePath = path
         Else
             g.ProjectPath = path
         End If
@@ -3926,28 +4000,7 @@ Partial Public Class MainForm
 
     <Command("Saves the current project as template.")>
     Sub SaveProjectAsTemplate()
-        If p.SourceFile = "" Then
-            Dim box As New InputBox With {
-                .Text = "Enter the name of the template.",
-                .Title = "Save Template",
-                .Value = p.TemplateName,
-                .CheckBoxText = "Load template on startup"
-            }
-
-            If box.Show = DialogResult.OK Then
-                p.TemplateName = box.Value.RemoveChars(Path.GetInvalidFileNameChars)
-                p.TemplatePath = Path.Combine(Folder.Template, p.TemplateName + ".srip")
-                SaveProjectPath(p.TemplatePath)
-                UpdateTemplatesMenuAsync()
-
-                If box.Checked Then
-                    s.StartupTemplate = box.Value
-                    g.SaveSettings()
-                End If
-            End If
-        Else
-            MsgWarn("A template cannot be created after a source file was opened.")
-        End If
+        OpenSaveTemplateDialog()
     End Sub
 
     <Command("Closes the current project.")>
@@ -4167,6 +4220,10 @@ Partial Public Class MainForm
     Sub LoadProfile(<DispName("Video")> videoProfile As String,
                     <DispName("Audio 1")> audioProfile1 As String,
                     <DispName("Audio 2")> audioProfile2 As String)
+
+        videoProfile = videoProfile.TrimQuotes().Trim()
+        audioProfile1 = audioProfile1.TrimQuotes().Trim()
+        audioProfile2 = audioProfile2.TrimQuotes().Trim()
 
         If videoProfile <> "" Then
             For Each i In s.VideoEncoderProfiles
@@ -4448,6 +4505,14 @@ Partial Public Class MainForm
         Dim ret As New CustomMenuItem("Root")
 
         ret.Add("File|Open Video Source File(s)...", NameOf(ShowOpenSourceDialog), Keys.O Or Keys.Control, Symbol.Preview)
+        ret.Add("File|Open Video Source File(s)...|Single File", NameOf(ShowOpenSourceSingleFileDialog))
+        ret.Add("File|Open Video Source File(s)...|Multiple Files", NameOf(ShowOpenSourceMultipleFilesDialog))
+        ret.Add("File|Open Video Source File(s)...|Batch Multiple Files", NameOf(ShowOpenSourceBatchFilesDialog))
+        ret.Add("File|Open Video Source File(s)...|-")
+        ret.Add("File|Open Video Source File(s)...|Merge Files", NameOf(ShowOpenSourceMergeFilesDialog))
+        ret.Add("File|Open Video Source File(s)...|-")
+        ret.Add("File|Open Video Source File(s)...|Blu-ray Image File", NameOf(ShowOpenSourceBlurayImageDialog))
+        ret.Add("File|Open Video Source File(s)...|Blu-ray Folder", NameOf(ShowOpenSourceBlurayFolderDialog))
         ret.Add("File|Demux...", NameOf(g.DefaultCommands.ShowDemuxTool), Symbol.fa_sitemap)
         ret.Add("File|-")
         ret.Add("File|Video Comparison...", NameOf(ShowVideoComparison), Keys.F5, Symbol.VideoLegacy)
@@ -5910,8 +5975,8 @@ Partial Public Class MainForm
                     Dim temp = i
 
                     Dim menuAction = Sub()
-                                        audioTrack.Remove()
-                                        te.Text = temp
+                                         audioTrack.Remove()
+                                         te.Text = temp
                                      End Sub
 
                     If audioFiles.Count > 10 Then

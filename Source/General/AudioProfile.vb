@@ -71,6 +71,8 @@ Public MustInherit Class AudioProfile
             If FileValue <> value Then
                 FileValue = value
                 Stream = Nothing
+                If p.TakeOverAudioDefault Then [Default] = value.Contains("[Default]")
+                If p.TakeOverAudioForced Then Forced = value.Contains("[Forced]")
                 OnFileChanged()
             End If
         End Set
@@ -92,12 +94,14 @@ Public MustInherit Class AudioProfile
                     End If
 
                     Language = Stream.Language
-                    Forced = Stream.Forced
-                    Me.Default = Stream.Default
                     Commentary = Stream.Commentary
 
-                    If StreamName = "" AndAlso Stream.Title <> "" Then
-                        StreamName = Stream.Title
+                    If p.TakeOverAudioDefault Then Me.Default = Stream.Default
+                    If p.TakeOverAudioForced Then Forced = Stream.Forced
+                    If p.TakeOverAudioName Then
+                        If StreamName = "" AndAlso Stream.Title <> "" Then
+                            StreamName = Stream.Title
+                        End If
                     End If
                 End If
 
@@ -714,20 +718,22 @@ Public Class MuxAudioProfile
             tbb.Button.Text = "Macro Editor..."
             tbb.Button.ClickAction = AddressOf tbb.Edit.EditMacro
 
+            Dim mbi = ui.AddMenu(Of Language)(page)
+            mbi.Label.Text = "Language:"
+            mbi.Label.Help = "Language of the audio track."
+            mbi.Expanded = True
+            mbi.Button.Value = Language
+            mbi.Button.Text = g.GetExtendedLanguageName(Language)
+            mbi.Button.SaveAction = Sub(value) Language = value
+
+            g.PopulateLanguagesAsync(mbi.Button)
+
             Dim nb = ui.AddNum(page)
             nb.Label.Text = "Delay:"
             nb.Label.Help = "Delay used by the muxer."
             nb.NumEdit.Config = {Integer.MinValue, Integer.MaxValue, 1}
             nb.NumEdit.Value = Delay
             nb.NumEdit.SaveAction = Sub(value) Delay = CInt(value)
-
-            Dim mbi = ui.AddMenu(Of Language)(page)
-            mbi.Label.Text = "Language:"
-            mbi.Label.Help = "Language of the audio track."
-            mbi.Button.Value = Language
-            mbi.Button.SaveAction = Sub(value) Language = value
-
-            g.PopulateLanguagesAsync(mbi.Button)
 
             Dim cb = ui.AddBool(page)
             cb.Text = "Default"

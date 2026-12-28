@@ -14,6 +14,109 @@ v2.5x.0 (not published yet)
 -->
 
 
+v2.52.6 (2026-09-27)
+====================
+
+- Audio: Add Project Options to take over title as well as default and forced flags ([#1741](/../../issues/1741))
+- x264: Add "--tune touhou" parameter value
+- Update tools
+    - DeeZy v1.3.15
+    - DoVi_Tool v2.3.4
+    - eac3to v3.66
+    - MKVToolNix v102.0
+    - NVEncC v9.35
+    - Python v3.14.7
+    - QSVEncC v8.30
+    - TrueHDD v0.6.2
+    - VapourSynth R79
+    - VCEEncC v9.19
+    - vvencFFapp v1.14.0 r734-b1cfb2a
+- Update Dual plugins
+    - BestSource R21
+    - ffms2 r2415
+    - L-SMASH-Works v1310
+
+
+v2.52.5 (2026-08-08)
+====================
+
+- General: Improve Dolby Vision cropping
+    - In case no cropping could be determined, a normal check via AutoCrop is performed
+- UI: Add a filter bar to the Jobs window, which let's you filter the names of your jobs ([#1761](/../../issues/1761))
+    - Similar to the one on the Apps Manager
+    - Case-insensitive
+    - Special words:
+        - `<active>` -> Shows only active jobs
+    - :information_source: Does not affect the job queue
+- SvtAv1EncApp: Add "--enable-kf-tf" parameter
+- SvtAv1EncApp: Extend "--hierarchical-levels" parameter
+- x265: Add "--fovea-delta" parameter
+- x265: Add "--fovea-gaze" parameter
+- x265: Add "--fovea-sigma" parameter
+- x265: Add "--fovea-gaze" parameter
+- x265: Add "--mcstf" parameter
+- x265: Add "--mcstf-ref-range" parameter
+- x265: Add "--selective-mcstf" parameter
+- AviSynth: Add indexing for BestSource
+- AviSynth: Alter BestSource filter profile
+- VapourSynth: Add indexing for BestSource
+- VapourSynth: Alter BestSource filter profile
+- VapourSynth: Extend QTGMC filter profiles with new macro functions regarding ScanOrder
+- Update tools
+    - eac3to v3.64
+    - ffmpeg v8.2-dev-N-125670-x64-clang22.1.8
+    - MediaInfo v26.05
+    - MKVToolNix v100.0
+    - NVEncC v9.30
+    - QSVEncC v8.25
+    - SvtAv1EncApp v4.2.0+71+88-17cd99550-[Mod-by-Patman]-x64-clang22.1.8 [SVT-AV1]
+    - SvtAv1EncApp v4.1.0+77+85-e4b6c4ff5-[Mod by Patman]-x64-clang22.1.8 [SVT-AV1-HDR]
+    - SvtAv1EncApp v4.1.0+54+28-12aa310be-[Mod-by-Patman]-x64-clang22.1.8 [SVT-AV1-Tritium]
+    - TrueHDD v0.5.3
+    - VCEEncC v9.11
+    - vvencFFapp v1.14.0 r705-9c979c5
+    - x264 v0.165.3223+40-25a99de-[Mod-by-Patman]-x64-clang22.1.8
+    - x265 v4.3+6+70-44ebc4e46-[Mod-by-Patman]-x64-avx2-clang22.1.8
+- Update VapourSynth plugins
+    - DotKill R4
+    - FillBorders v4
+    - VSFilterMod r5.3.1
+
+
+v2.52.4 (2026-06-06)
+====================
+
+- UI: Expend "Open Video Source File(s)" menu item, to directly access the option you need
+    - Gives also the ability to assign shortcuts
+- UI: Right-click on "Target Name Override" ToggleButton opens the related options
+- UI: Improve Language buttons and menus
+- UI: Improve Template Selection in rare cases
+- UI: Let Templates be saved anywhere ([#1886](/../../issues/1886))
+    - Gives you the opportunity to take full advantage of Templates in subfolders
+    - :warning: "Load template on startup" Checkbox is therefore gone
+- SvtAv1EncApp: Update controls and parameters
+- SvtAv1EncApp-Essential: Fix Editing Control on main window regarding showing and setting Quality values
+- SvtAv1EncApp-Essential: Fix not properly working setting of "--crf" and "--qp" parameter values
+- SvtAv1EncApp-HDR: Update controls and parameters
+- SvtAv1EncApp-Tritium: Update controls and parameters
+- Update tools
+    - aomenc v3.14.1+46-1b5a433c0a-x64-clang22.1.4
+    - eac3to v3.62
+    - ffmpeg v8.2-dev-N-124300-x64-clang22.1.4
+    - MKVToolNix v99.0
+    - MP4Box v2.6.03-DEV-rev317-g260872025-64bit-clang22.1.4
+    - NVEncC v9.16
+    - rav1e v0.8.0-(p20250624+3-564ae3b0)-64bit-clang22.1.4
+    - QSVEncC v8.14
+    - Subtitle Edit v4.0.16
+    - SvtAv1EncApp v4.1.0+157+82-5cb9a0009-[Mod-by-Patman]-x64-clang22.1.6 [SVT-AV1]
+    - SvtAv1EncApp v4.1.0+65+79-b7b101deb-[Mod by Patman]-x64-clang22.1.6 [SVT-AV1-HDR]
+    - SvtAv1EncApp v4.1.0+40+23-21fb20f32-[Mod by Patman]-x64-clang22.1.6 [SVT-AV1-Tritium]
+    - x265 v4.2+39+63-cb5d1a257-[Mod-by-Patman]-x64-avx2-clang22.1.6
+- Update Dual plugins
+    - BestSource R17
+
+
 v2.52.3 (2026-04-07)
 ====================
 

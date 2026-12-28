@@ -14,22 +14,165 @@ v2.5x.0 (not published yet)
 -->
 
 
-v2.53.9 (not published yet)
+v2.53.14 (2026-08-07)
+====================
+
+- Audio: Add Project Options to take over title as well as default and forced flags ([#1741](/../../issues/1741))
+- UI: Add regular expression option to filter bar on Jobs window and Apps Manager
+    - .NET style
+- UI: Improve navigation on TreeViews via keys
+- UI: Improve Search-ComboBox on Encoder Options showing duplicates
+- SvtAv1EncApp: Add "--enable-kf-tf" parameter
+- SvtAv1EncApp: Extend "--hierarchical-levels" parameter
+- x265: Add "--fovea-delta" parameter
+- x265: Add "--fovea-gaze" parameter
+- x265: Add "--fovea-sigma" parameter
+- x265: Add "--fovea-gaze" parameter
+- x265: Add "--mcstf" parameter
+- x265: Add "--mcstf-ref-range" parameter
+- x265: Add "--selective-mcstf" parameter
+- Update tools
+    - eac3to v3.64
+    - ffmpeg v8.2-dev-N-125670-x64-clang22.1.8
+    - MediaInfo v26.05
+    - MKVToolNix v100.0
+    - NVEncC v9.30
+    - QSVEncC v8.25
+    - SvtAv1EncApp v4.2.0+71+88-17cd99550-[Mod-by-Patman]-x64-clang22.1.8 [SVT-AV1]
+    - SvtAv1EncApp v4.1.0+77+85-e4b6c4ff5-[Mod by Patman]-x64-clang22.1.8 [SVT-AV1-HDR]
+    - SvtAv1EncApp v4.1.0+54+28-12aa310be-[Mod-by-Patman]-x64-clang22.1.8 [SVT-AV1-Tritium]
+    - TrueHDD v0.5.3
+    - VCEEncC v9.11
+    - vvencFFapp v1.14.0 r705-9c979c5
+    - x264 v0.165.3223+40-25a99de-[Mod-by-Patman]-x64-clang22.1.8
+    - x265 v4.3+6+70-44ebc4e46-[Mod-by-Patman]-x64-avx2-clang22.1.8
+- Update VapourSynth plugins
+    - DotKill R4
+    - FillBorders v4
+    - VSFilterMod r5.3.1
+
+
+v2.53.13 (2026-06-06)
+====================
+
+- General: Improve Dolby Vision cropping
+    - In case no cropping could be determined, a normal check via AutoCrop is performed
+- UI: Add a filter bar to the Jobs window, which let's you filter the names of your jobs ([#1761](/../../issues/1761))
+    - Similar to the one on the Apps Manager
+    - Case-insensitive
+    - Special words:
+        - `<active>` -> Shows only active jobs
+    - :information_source: Does not affect the job queue
+- AviSynth: Add indexing for BestSource
+- AviSynth: Alter BestSource filter profile
+- VapourSynth: Add indexing for BestSource
+- VapourSynth: Alter BestSource filter profile
+- VapourSynth: Extend QTGMC filter profiles with new macro functions regarding ScanOrder
+- SvtAv1EncApp: Update controls and parameters
+- SvtAv1EncApp-Essential: Fix Editing Control on main window regarding showing and setting Quality values
+- SvtAv1EncApp-Essential: Fix not properly working setting of "--crf" and "--qp" parameter values
+- SvtAv1EncApp-HDR: Update controls and parameters
+- SvtAv1EncApp-Tritium: Update controls and parameters
+- Update tools
+    - aomenc v3.14.1+46-1b5a433c0a-x64-clang22.1.4
+    - eac3to v3.62
+    - ffmpeg v8.2-dev-N-124300-x64-clang22.1.4
+    - MKVToolNix v99.0
+    - MP4Box v2.6.03-DEV-rev317-g260872025-64bit-clang22.1.4
+    - NVEncC v9.16
+    - rav1e v0.8.0-(p20250624+3-564ae3b0)-64bit-clang22.1.4
+    - QSVEncC v8.14
+    - Subtitle Edit v4.0.16
+    - SvtAv1EncApp v4.1.0+157+82-5cb9a0009-[Mod-by-Patman]-x64-clang22.1.6 [SVT-AV1]
+    - SvtAv1EncApp v4.1.0+65+79-b7b101deb-[Mod by Patman]-x64-clang22.1.6 [SVT-AV1-HDR]
+    - SvtAv1EncApp v4.1.0+40+23-21fb20f32-[Mod by Patman]-x64-clang22.1.6 [SVT-AV1-Tritium]
+    - x265 v4.2+39+63-cb5d1a257-[Mod-by-Patman]-x64-avx2-clang22.1.6
+- Update Dual plugins
+    - BestSource R17
+
+
+v2.53.12 (2026-04-07)
+====================
+
+- SvtAv1EncApp-Essential: Improve Editing Control on main window
+- SvtAv1EncApp-Essential: Always include "--webm" parameter
+    - Makes it easier in case other builds are used
+- Update tools
+    - MKVToolNix v98.0
+    - SvtAv1EncApp v4.0.1-1+14-e3b55b316-[Mod by Patman]-x64-clang22.1.2 [SVT-AV1-Essential]
+    - x265 v4.1+242+52-95e7e90a5-[Mod-by-Patman]-x64-avx2-clang22.1.2
+
+
+v2.53.11 (2026-04-06)
+====================
+
+- General: Strengthen setting file savings and loadings towards simultaneous usage
+- General: Update Target File Name when filters are (de-)activated
+- eac3to: Fix DTS recognition as valid audio track ([#1943](/../../issues/1943))
+- SvtAv1EncApp-Essential: Update to v4
+    - Too many changes to list them all
+- SvtAv1EncApp-HDR: Rename "--photon-noise*" parameters to "--noise*"
+- SvtAv1EncApp-HDR: Add new "--noise-chroma-from-luma" parameter
+- SvtAv1EncApp-HDR: Add new "--noise-size" parameter
+- SvtAv1EncApp-Tritium: Add new "--noise*" parameters
+- Update tools
+    - DGMPGDec v3.0.0.1
+    - NVEncC v9.14
+    - QSVEncC v8.08
+    - SvtAv1EncApp v4.1.0-7+75-ec30d718f-[Mod-by-Patman]-x64-clang22.1.2 [SVT-AV1]
+    - SvtAv1EncApp v4.0.1-1+11-2f04393ca-[Mod by Patman]-x64-clang22.1.2 [SVT-AV1-Essential]
+    - SvtAv1EncApp v4.0.1-18+65-6b7f4a4fe-[Mod by Patman]-x64-clang22.1.2 [SVT-AV1-HDR]
+    - SvtAv1EncApp v4.0.1-32+10-00b360c14-[Mod by Patman]-x64-clang22.1.2 [SVT-AV1-Tritium]
+    - VCEEncC v9.05
+    - x264 v0.165.3223+28-cfee1f8-[Mod-by-Patman]-x64-gcc15.2.0
+    - x265 v4.1+242+51-a267d1509-[Mod-by-Patman]-x64-avx2-clang22.1.2
+- Add AviSynth+ plugins
+    - EDI3CL v1.1.1
+- Update AviSynth+ plugins
+    - NNEDI3CL v1.0.9
+    - TDeint v1.11
+    - TIVTC v1.0.31
+- Update VapourSynth plugins
+    - NNEDI3CL r8
+
+
+v2.53.10 (2026-03-10)
+====================
+
+- Audio: Fix AC4 channel selection causing crash ([#1930](/../../issues/1930))
+- Audio: Improve audio track setting when "all" is used
+- FFmpeg: Change FFV1 output extension to MKV
+- SvtAv1EncApp-HDR: Remove Essential parameters again
+    - Introduced in `v2.50.6`, but now unnecessary due to Tritium
+- SvtAv1EncApp-HDR: Add "--photon-noise" parameter
+- SvtAv1EncApp-HDR: Add "--photon-noise-chroma" parameter
+- Add tools
+    - SvtAv1EncApp v4.0.1-27+8-487dab04c-[Mod by Patman]-x64-clang22.1.0 [SVT-AV1-Tritium]
+- Update tools
+    - eac3to v3.60
+    - SvtAv1EncApp v4.0.1-118+74-cfcfbacc5-[Mod-by-Patman]-x64-clang22.1.0 [SVT-AV1]
+    - SvtAv1EncApp v4.0.1-15+59-534fdf4d5-[Mod by Patman]-x64-clang22.1.0 [SVT-AV1-HDR]
+    - vvencFFapp v1.14.0 r583-316087e
+
+
+v2.53.9 (2026-03-01)
 ====================
 
 - General: Fix Dolby Vision croppping in case of changing aspect ratios without cropping
+- General: Fix restoring of last used template within/after File Batch
 - General: Fix ExecuteCommandLine command when using "Show Process Window" without "Wait For Exit" ([#1927](/../../issues/1927))
 - General: Make fmtconv a dual plugin ([#1926](/../../issues/1926))
-- Demux: Fix wrong ffmpeg format selection due to MediaInfo when demuxing audio tracks ([#1925](/../../issues/1925))
+- Demux: Fix wrong ffmpeg PCM format selection due to MediaInfo when demuxing audio tracks ([#1925](/../../issues/1925))
+- UI: Expend "Open Video Source File(s)" menu item, to directly access the option you need
+- UI: Improve Language buttons and menus
+- UI: Right-click on "Target Name Overwrite" ToggleButton opens the related options
+- UI: Improve Template Selection in rare cases
+- UI: Let Templates be saved anywhere ([#1886](/../../issues/1886))
+    - Gives you the opportunity to take full advantage of Templates in subfolders
+    - :warning: "Load template on startup" Checkbox is therefore gone
 - Update tools
     - OpusEnc v0.2-39-g9b1ca51 (using libopus 1.6.1-6-ga3f0ec0)
     - x264 v0.165.3223+26-ed3d55b-[Mod-by-Patman]-x64-gcc15.2.0
-- Update AviSynth+ plugins
-    - ...
-- Update Dual plugins
-    - ...
-- Update VapourSynth plugins
-    - ...
 
 
 v2.53.8 (2026-02-16)

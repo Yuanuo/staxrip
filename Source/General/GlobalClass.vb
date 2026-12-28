@@ -986,7 +986,21 @@ Public Class GlobalClass
     End Function
 
     Function ExtractTrackNameFromFilename(filename As String) As String
-        Return If(filename.Base().Contains("{"), filename.Base().Right("{").LeftLast("}").UnescapeIllegalFileSysChars, Nothing)
+        Dim baseName = filename.Base().UnescapeIllegalFileSysChars()
+        Dim titleMatch = Regex.Match(baseName, "\{(.+)\}", RegexOptions.IgnoreCase)
+        Dim title = If(titleMatch.Success, titleMatch.Groups(1).Value, "")
+
+        Return title
+    End Function
+
+    Function ExtractDefaultFlagFromFilename(filename As String) As Boolean
+        Dim baseName = filename.Base().UnescapeIllegalFileSysChars()
+        Return baseName.Contains("[Default]")
+    End Function
+
+    Function ExtractForcedFlagFromFilename(filename As String) As Boolean
+        Dim baseName = filename.Base().UnescapeIllegalFileSysChars()
+        Return baseName.Contains("[Forced]")
     End Function
 
     Function ExtractLanguageFromPath(path As String) As Language
@@ -1276,8 +1290,8 @@ Public Class GlobalClass
                 If menuButton?.IsDisposed Then Return
 
                 Dim path = If(lng.IsCommon,
-                    $"{lng} ({lng.TwoLetterCode}, {lng.ThreeLetterCode})",
-                    $"More | {lng.ToString().Substring(0, 1).ToUpperInvariant()} | {lng} ({lng.TwoLetterCode}, {lng.ThreeLetterCode})")
+                    $"{GetExtendedLanguageName(lng)}",
+                    $"More | {lng.ToString().Substring(0, 1).ToUpperInvariant()}... | {GetExtendedLanguageName(lng)}")
 
                 MenuItemEx.Add(Of Language)(tsic, path, Sub(l As Language)
                                                             menuButton.OnAction(l.ToString(), l)
@@ -1317,6 +1331,12 @@ Public Class GlobalClass
 
         Await task
     End Sub
+
+    Public Function GetExtendedLanguageName(lang As Language) As String
+        If lang Is Nothing Then Return ""
+
+        Return $"{lang} ({lang.TwoLetterCode}, {lang.ThreeLetterCode})"
+    End Function
 
     Sub RaiseAppEvent(ae As ApplicationEvent, Optional commandline As String = Nothing, Optional progress As Single = -1.0F, Optional progressline As String = Nothing)
         Select Case ae
@@ -1896,7 +1916,9 @@ Public Class GlobalClass
 
         p.SourceScript.Synchronize(True, True, True)
 
-        If p.HdrDolbyVisionMetadataFile IsNot Nothing AndAlso p.VideoEncoder.IsDolbyVisionSet Then
+        Dim useDvOnly = p.HdrDolbyVisionMetadataFile IsNot Nothing AndAlso p.VideoEncoder.IsDolbyVisionSet AndAlso p.HdrDolbyVisionMetadataFile.Crop <> Padding.Empty
+
+        If useDvOnly Then
             Dim c = p.HdrDolbyVisionMetadataFile.Crop
             Dim sm = If(p.AutoCropDolbyVisionSideMode = AutoCropDolbyVisionSideMode.NoOverride, p.AutoCropSideMode, AutoCropSideMode.All)
             If p.AutoCropDolbyVisionSideMode = AutoCropDolbyVisionSideMode.Horizontal Then sm = AutoCropSideMode.Horizontal
