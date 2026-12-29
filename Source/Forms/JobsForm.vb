@@ -261,6 +261,7 @@ Friend Class JobsForm
                                    End Sub
 
         cms.Add("Group for Joint Encoding", Sub() SetJointGroup(True), Keys.Control Or Keys.G, Function() lv.SelectedItems.Count > 1 AndAlso Not g.IsJobProcessing)
+        cms.Add("Group for Direct Source", Sub() SetJointGroup(True, True), Keys.None, Function() lv.SelectedItems.Count > 1 AndAlso Not g.IsJobProcessing)
         cms.Add("Ungroup", Sub() SetJointGroup(False), Keys.Control Or Keys.Shift Or Keys.G, Function() lv.SelectedItems.Count > 0 AndAlso Not g.IsJobProcessing)
         cms.Add("-")
         cms.Add("Select All", Sub() SelectAll(), Keys.Control Or Keys.S, Function() lv.Items.Count > lv.SelectedItems.Count)
@@ -426,7 +427,7 @@ Friend Class JobsForm
         Me.Text = $"Jobs ( {filtered} / {all} ) - {g.DefaultCommands.GetApplicationDetails()}"
     End Sub
 
-    Private Sub SetJointGroup(group As Boolean)
+    Private Sub SetJointGroup(group As Boolean, Optional direct As Boolean = False)
         Dim items = lv.SelectedItems.Cast(Of ListViewItem)().ToArray()
         Dim selected = items.Select(Function(i) DirectCast(i.Tag, Job)).ToArray()
         Try
@@ -438,6 +439,7 @@ Friend Class JobsForm
             For Each item In items
                 Dim entry = DirectCast(item.Tag, Job)
                 entry.JointId = id
+                entry.DirectSource = direct
                 item.Text = entry.ToString()
             Next
             SaveJobs()

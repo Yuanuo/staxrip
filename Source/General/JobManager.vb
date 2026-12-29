@@ -8,6 +8,7 @@ Public Class Job
     Property Path As String
     Property Active As Boolean
     <Runtime.Serialization.OptionalField> Public JointId As String
+    <Runtime.Serialization.OptionalField> Public DirectSource As Boolean
 
     Sub New(name As String, path As String)
         Me.Name = name
@@ -16,7 +17,7 @@ Public Class Job
     End Sub
 
     Public Overrides Function ToString() As String
-        Return If(String.IsNullOrEmpty(JointId), Name, "[Joint " & JointId.Substring(0, 6) & "] " & Name)
+        Return If(String.IsNullOrEmpty(JointId), Name, If(DirectSource, "[Direct ", "[Joint ") & JointId.Substring(0, 6) & "] " & Name)
     End Function
 End Class
 

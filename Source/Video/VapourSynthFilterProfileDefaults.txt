@@ -1,5 +1,7 @@
 ﻿
 [Source]
+AutoSource = clip = AutoSource(r"%source_file%")
+DirectSource = clip = DirectSource(r"%source_file%")
 Automatic = # can be configured at: Tools > Settings > Source Filters
 AVISource = clip = core.avisource.AVISource(r"%source_file%")
 
@@ -12,10 +14,10 @@ d2vSource = clip = core.d2v.Source(r"%source_file%")
 
 ffms2 =
     tcFile = r"%temp_file%_timestamps.txt" # timestamps file path
-    clip = core.ffms2.Source(r"%source_file%", cachefile=r"%source_temp_file%.ffindex", timecodes=tcFile) if os.path.exists(tcFile) else core.ffms2.Source(r"%source_file%", cachefile=r"%source_temp_file%.ffindex")
+    clip = core.ffms2.Source(r"%source_file%", cachefile=r"%source_file%.ffindex", timecodes=tcFile) if os.path.exists(tcFile) else core.ffms2.Source(r"%source_file%", cachefile=r"%source_file%.ffindex")
 
 LibavSMASHSource = clip = core.lsmas.LibavSMASHSource(r"%source_file%")
-LWLibavSource = clip = core.lsmas.LWLibavSource(r"%source_file%", cachefile=r"%source_temp_file%.lwi")
+LWLibavSource = clip = core.lsmas.LWLibavSource(r"%source_file%", cachefile=r"%source_file%.lwi")
 Manual = # shows filter selection dialog
 MPEG2Source = clip = core.dgdecode.MPEG2Source(r"%source_file%")
 

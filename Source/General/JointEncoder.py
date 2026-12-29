@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import time
+import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
@@ -18,6 +19,87 @@ class Unsupported(Exception):
     pass
 
 
+class DirectReader:
+    """One sequential decode per pass, with bounded filter lookahead."""
+    def __init__(self, spec, stage):
+        self.spec = spec
+        self.frames = {}
+        self.next = 0
+        self.lock = threading.Lock()
+        self.width, self.height = spec['width'], spec['height']
+        self.prefetch = ThreadPoolExecutor(1)
+        cmd = [spec['ffmpeg'], '-nostdin', '-v', 'error', '-xerror', '-noautorotate', '-i', spec['source'],
+               '-map', '0:v:0', '-fps_mode', 'passthrough', '-pix_fmt', '+' + spec.get('pixel', 'yuv420p'),
+               '-c:v', 'rawvideo', '-threads:v', '1', '-f', 'rawvideo', 'pipe:1']
+        if not stage and spec.get('wave'):
+            cmd += ['-map', '0:a:0', '-c:a', 'pcm_s16le', '-rf64', 'auto', spec['wave']]
+        self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE)
+
+    def source(self):
+        s = self.spec
+        fmt = getattr(vs, s.get('vsFormat', 'YUV420P8'))
+        base = vs.core.std.BlankClip(width=self.width, height=self.height, format=fmt,
+                                     length=s['frames'], fpsnum=s['num'], fpsden=s['den'])
+        props = s.get('props') or dict(_ChromaLocation=0, _Matrix=2, _Primaries=2, _Transfer=2)
+        base = base.std.SetFrameProps(_FieldBased=s['field'], _SARNum=s.get('sarX', 1),
+                                      _SARDen=s.get('sarY', 1), **props)
+        self.template = base.get_frame(0)
+        print(f'Direct Source: FFmpeg -> {base.format.name} {self.width}x{self.height} {base.fps} fps')
+        return base.std.ModifyFrame(clips=base, selector=self.read)
+
+    def decode(self, index):
+        # Read straight into VS-owned memory, avoiding a second full-frame copy.
+        out = self.template.copy()
+        for plane in range(3):
+            view = memoryview(out[plane])
+            if view.c_contiguous:
+                size = self.proc.stdout.readinto(view.cast('B'))
+            else:
+                # VS may pad rows for SIMD. Rawvideo has no row padding.
+                data = self.proc.stdout.read(view.nbytes)
+                size = len(data)
+                if size == view.nbytes:
+                    import ctypes
+                    ptr = out.get_write_ptr(plane).value
+                    row = view.shape[1] * view.itemsize
+                    for y in range(view.shape[0]):
+                        ctypes.memmove(ptr + y * view.strides[0], data[y*row:(y+1)*row], row)
+            if size != view.nbytes:
+                raise RuntimeError(f'Direct Source ended at frame {index}, expected {self.spec["frames"]}')
+        return out
+
+    def read(self, n, f):
+        with self.lock:
+            if n > self.next + 24:
+                raise RuntimeError('Direct Source cannot seek forward')
+            while self.next < min(n + 7, self.spec['frames']):
+                self.frames[self.next] = self.prefetch.submit(self.decode, self.next)
+                self.frames.pop(self.next - 32, None)
+                self.next += 1
+            if n not in self.frames:
+                raise RuntimeError('Direct Source requires sequential filters')
+            frame = self.frames[n]
+        return frame.result().copy()
+
+    def verify(self):
+        self.prefetch.shutdown()
+        for frame in self.frames.values():
+            frame.result()
+        if self.next != self.spec['frames'] or self.proc.stdout.read(1):
+            raise RuntimeError('Direct Source frame count mismatch. Retry with FFMS2.')
+        if self.proc.wait():
+            raise RuntimeError('Direct Source FFmpeg decode failed')
+        print(f'Direct Source verified {self.next} frames')
+
+    def close(self):
+        if self.proc.poll() is None:
+            self.proc.kill()
+        self.prefetch.shutdown(cancel_futures=True)
+        self.proc.wait()
+        self.proc.stdout.close()
+        self.frames.clear()
+
+
 class Graph(ast.NodeTransformer):
     """Intercept only source and plugin calls. Keep each template's own globals."""
     hooks = {'core.nnedi3.nnedi3': '_joint_filter',
@@ -26,7 +108,8 @@ class Graph(ast.NodeTransformer):
              'core.lsmas.LibavSMASHSource': '_joint_source',
              'core.std.LoadPlugin': '_joint_plugin'}
 
-    def __init__(self):
+    def __init__(self, direct=None):
+        self.direct = direct
         self.plugins = set()
         self.filters = []
         self.source_key = None
@@ -65,8 +148,14 @@ class Graph(ast.NodeTransformer):
         key = name, args, kwargs
         if self.source_key is None:
             self.source_key = key
-            read = getattr(getattr(vs.core, name.split('.')[1]), name.split('.')[2])
-            self.clip = read(*args, **kwargs)
+            if self.direct:
+                if (name != 'core.ffms2.Source' or args != (self.direct.spec['source'],)
+                        or set(kwargs) - {'cachefile'}):
+                    raise Unsupported('Custom source parameters')
+                self.clip = self.direct.source()
+            else:
+                read = getattr(getattr(vs.core, name.split('.')[1]), name.split('.')[2])
+                self.clip = read(*args, **kwargs)
             self.clip.std.SetVideoCache(mode=1, fixedsize=1, maxsize=32)
         if key != self.source_key:
             raise Unsupported("Source filters or parameters differ")
@@ -162,8 +251,19 @@ def encode(jobs, stage, progress):
 
 def main(path):
     jobs = json.loads(Path(path).read_text(encoding='utf-8-sig'))
-    graph = Graph()
+    with ExitStack() as stack:
+        return run(jobs, stack)
+
+
+def run(jobs, stack):
+    spec = jobs[0].get('direct')
+    def reader(stage):
+        if spec:
+            result = DirectReader(spec, stage)
+            stack.callback(result.close)
+            return result
     try:
+        graph = Graph(reader(0))
         for job in jobs:
             graph.branch(job)
         fps = max(j['clip'].fps for j in jobs)
@@ -189,10 +289,20 @@ def main(path):
     try:
         for stage in range(stages):
             current = [j for j in jobs if len(j['commands']) > stage]
+            if stage and spec:
+                # Fresh nodes prevent cached frames leaking across sequential passes.
+                previous = graph.plugins
+                graph = Graph(reader(stage))
+                graph.plugins = previous
+                for job in current:
+                    graph.branch(job)
             print(f'Pass {stage+1}/{stages}, {len(current)} outputs')
             # The host can mux completed branches once the next pass begins.
             print(f'JOINT_PASS={stage+1}', flush=True)
             encode(current, stage, lambda fraction: int(100 * (stage + fraction) / stages))
+            if spec:
+                graph.direct.verify()
+                graph.direct.frames.clear()
             finished = [j for j in current if len(j['commands']) == stage + 1]
             if not all(Path(j['staged']).stat().st_size for j in finished):
                 raise RuntimeError('Empty encoder output')

@@ -355,6 +355,16 @@ Public Class ApplicationSettings
             End If
         End If
 
+        ' Add the two source shortcuts without resetting existing user filters.
+        Dim vsSources = VapourSynthProfiles.FirstOrDefault(Function(c) c.Name = "Source")
+        If vsSources IsNot Nothing Then
+            For Each name In {"AutoSource", "DirectSource"}
+                If Not vsSources.Filters.Any(Function(f) f.Name = name) Then
+                    vsSources.Filters.Add(New VideoFilter("Source", name, $"clip = {name}(r""%source_file%"")"))
+                End If
+            Next
+        End If
+
         If Check(FilterSetupProfiles, "Filter Setup Profiles", 102) Then
             FilterSetupProfiles = VideoScript.GetDefaults
         End If

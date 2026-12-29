@@ -494,7 +494,8 @@ Public Class GlobalClass
 
         Try
             Dim group = JointEncoding.Members(jobs.ToArray())
-            If group.Length = 1 Then
+            Dim useWorker = group.Length > 1 OrElse JointEncoding.UseSingle(group(0))
+            If Not useWorker Then
                 JobManager.ActivateJob(jobPath, False)
                 g.MainForm.OpenProject(jobPath, False)
             End If
@@ -503,7 +504,7 @@ Public Class GlobalClass
                 PowerRequest.SuppressStandby()
             End If
 
-            If group.Length > 1 Then
+            If useWorker Then
                 JointEncoding.Run(group)
             Else
                 ProcessJob(jobPath)
@@ -587,7 +588,11 @@ Public Class GlobalClass
             Log.WriteLine(BR + MediaInfo.GetSummary(p.SourceFile))
         End If
 
-        Log.WriteHeader($"{p.Script.Engine} Script")
+        If JointEncoding.Probe IsNot Nothing Then
+            Log.WriteHeader("Video source plan")
+            Log.WriteLine($"FFmpeg sequential | {JointEncoding.Probe.pixel} | no video index. The script below is reserved for fallback and preview.")
+        End If
+        Log.WriteHeader($"{p.Script.Engine} Script" & If(JointEncoding.Probe Is Nothing, "", " (fallback script only)"))
         Log.WriteLine(p.Script.GetFullScript)
 
         p.Script.Synchronize(False, False)
@@ -599,6 +604,7 @@ Public Class GlobalClass
         Log.WriteLine(p.SourceScript.GetInfo().GetInfoText(-1))
         Log.WriteHeader("Target Script Info")
         Log.WriteLine(p.Script.Info.GetInfoText(-1))
+        If JointEncoding.Probe Is Nothing Then JointEncoding.LogReader(Nothing)
 
         g.MainForm.Hide()
 

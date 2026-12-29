@@ -17,6 +17,7 @@ Public Class VideoScript
     <NonSerialized()> Public OriginalInfo As ServerInfo
     <NonSerialized()> Public LastCode As String
     <NonSerialized()> Public LastPath As String
+    <NonSerialized()> Friend NativeFailurePath As String
 
 
     Property Filters As New List(Of VideoFilter)
@@ -62,7 +63,7 @@ Public Class VideoScript
         For Each filter As VideoFilter In Filters
             If filter.Active Then
                 If skipCategory Is Nothing OrElse filter.Category <> skipCategory Then
-                    sb.AppendLine(filter.Script)
+                    sb.AppendLine(If(IsVapourSynth AndAlso filter.Category = "Source", SourceRoute.Resolve(filter.Script), filter.Script))
                 End If
             End If
         Next
@@ -300,17 +301,40 @@ clipname.set_output()" + BR
                     Throw New AbortException
                 End If
 
-                g.MainForm.Indexing()
-
-                Using server = FrameServerFactory.Create(Path)
-                    Info = server.Info
-
-                    If Not convertToRGB Then
-                        OriginalInfo = Info
+                ' Only the metadata query uses a synthetic source. The saved script
+                ' stays executable with FFMS2 for previews and serial fallback.
+                Dim probe As String = Nothing
+                If IsVapourSynth AndAlso (Me Is p.Script OrElse Me Is p.SourceScript) Then
+                    Dim input = JointEncoding.Probe
+                    If input Is Nothing AndAlso Not g.IsJobProcessing AndAlso File.Exists(p.SourceFile) AndAlso
+                       DirectInput.Eligible(p, p.SourceFile, False) Then input = DirectInput.Inspect(p.SourceFile)
+                    If input IsNot Nothing AndAlso input.source = p.SourceFile Then probe = input.ProbeScript(File.ReadAllText(Path))
+                End If
+                Dim queryPath = Path
+                Try
+                    If probe Is Nothing Then
+                        g.MainForm.Indexing()
+                    Else
+                        queryPath = Path & "." & Guid.NewGuid().ToString("N") & ".vpy"
+                        probe.WriteFileUTF8(queryPath)
                     End If
+                    Using server = FrameServerFactory.Create(queryPath)
+                        Info = server.Info
+                        If Not convertToRGB Then OriginalInfo = Info
+                        Me.Error = server.Error
+                    End Using
+                Finally
+                    If probe IsNot Nothing Then File.Delete(queryPath)
+                End Try
 
-                    Me.Error = server.Error
-                End Using
+                If Me.Error <> "" AndAlso IsVapourSynth AndAlso TypeOf Me Is SourceVideoScript AndAlso
+                   SourceRoute.Mode(p.Script.GetFilter("Source")?.Script) = "AutoSource" AndAlso
+                   code.Contains("core.lsmas.LibavSMASHSource(") AndAlso p.Script.NativeFailurePath <> p.SourceFile Then
+                    p.Script.NativeFailurePath = p.SourceFile
+                    Log.WriteLine("AutoSource: LibavSMASHSource failed, retrying FFMS2. " & Me.Error)
+                    Synchronize(convertToRGB, comparePath, flipVertical)
+                    Return
+                End If
 
                 LastCode = code
                 LastPath = Path
@@ -828,7 +852,7 @@ Public Class SourceVideoScript
 
     Overrides Function GetScript() As String
         Dim rotationFilter = p.Script.Filters.Where(Function(x) x.Active = True AndAlso x.Category = "Rotation")?.FirstOrDefault()
-        Dim ret = p.Script.Filters(0).Script
+        Dim ret = If(IsVapourSynth, SourceRoute.Resolve(p.Script.Filters(0).Script), p.Script.Filters(0).Script)
         ret += If(rotationFilter Is Nothing, "", BR + rotationFilter.Script)
         Return ret
     End Function

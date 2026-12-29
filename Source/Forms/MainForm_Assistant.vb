@@ -16,7 +16,11 @@ Partial Public Class MainForm
         Try
             SkipAssistant = True
 
-            If refreshScript Then
+            ' Reopen a direct job through the metadata path, never the on-disk
+            ' preview script just to populate the assistant after encoding.
+            If refreshScript OrElse (p.Script.Info.FrameCount = 0 AndAlso Not p.BatchMode AndAlso
+                File.Exists(p.SourceFile) AndAlso (JointEncoding.Probe IsNot Nothing OrElse
+                SourceRoute.Mode(p.Script.GetFilter("Source")?.Script) <> "")) Then
                 p.Script.Synchronize(False, False)
             ElseIf p.Script.Info.FrameCount = 0 Then
                 Using server = FrameServerFactory.Create(p.Script.Path)

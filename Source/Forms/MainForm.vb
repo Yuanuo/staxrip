@@ -1668,7 +1668,7 @@ Partial Public Class MainForm
                                    Dim jobName = sourcefile.Base + " - " + templateName
 
                                    SafeSerialization.Serialize(batchProject, jobPath)
-                                   family.Add(New Job(jobName, jobPath) With {.JointId = jointId})
+                                   family.Add(New Job(jobName, jobPath) With {.JointId = jointId, .DirectSource = JointEncoding.IsDirect(p.TemplateName)})
                                Catch ex As Exception
                                    MsgBox("无法加载模板: " & templatePath & vbCrLf & ex.Message)
                                End Try
@@ -1679,7 +1679,7 @@ Partial Public Class MainForm
             jointId = Guid.NewGuid().ToString("N")
             Dim currentTemplateDir = Path.GetDirectoryName(p.TemplatePath)
             ' 获取前缀，例如 "MyTemplate_"
-            Dim prefix = p.TemplateName.Substring(0, p.TemplateName.Length - 4)
+            Dim prefix = p.TemplateName.Substring(0, p.TemplateName.LastIndexOf("_"c))
             If prefix.StartsWith("!!--") Then
                 prefix = prefix.Substring(4)
             End If
@@ -2301,7 +2301,7 @@ Partial Public Class MainForm
         End If
 
         If FileTypes.Video.Contains(inputFile.Ext) AndAlso Not FileTypes.VideoText.Contains(inputFile.Ext) Then
-            AddSourceFilters({"BestSource", "FFVideoSource", "LWLibavVideoSource", "ffms2", "LWLibavSource"}, filters)
+            AddSourceFilters({"AutoSource", "DirectSource", "BestSource", "FFVideoSource", "LWLibavVideoSource", "ffms2", "LWLibavSource"}, filters)
         End If
 
         If g.IsCOMObjectRegistered(GUIDS.LAVSplitter) AndAlso g.IsCOMObjectRegistered(GUIDS.LAVVideoDecoder) Then
@@ -2317,10 +2317,10 @@ Partial Public Class MainForm
         End If
 
         If p.Script.IsAviSynth Then
-            filters = filters.Where(Function(filter) Not filter.Script.Replace(" ", "").Contains("clip=core.")).ToList
+            filters = filters.Where(Function(filter) Not filter.Script.Replace(" ", "").Contains("clip=core.") AndAlso SourceRoute.Mode(filter.Script) = "").ToList
             filters.Insert(0, New VideoFilter("Source", "Automatic", "#avs"))
         Else
-            filters = filters.Where(Function(filter) filter.Script.Replace(" ", "").Contains("clip=core.")).ToList
+            filters = filters.Where(Function(filter) filter.Script.Replace(" ", "").Contains("clip=core.") OrElse SourceRoute.Mode(filter.Script) <> "").ToList
             filters.Insert(0, New VideoFilter("Source", "Automatic", "#vs"))
         End If
 
@@ -2651,7 +2651,7 @@ Partial Public Class MainForm
             End If
 
             If preferredSourceFilter IsNot Nothing Then
-                Dim isVapourSynth = preferredSourceFilter.Script.Replace(" ", "").Contains("clip=core.") OrElse preferredSourceFilter.Script = "#vs"
+                Dim isVapourSynth = preferredSourceFilter.Script.Replace(" ", "").Contains("clip=core.") OrElse preferredSourceFilter.Script = "#vs" OrElse SourceRoute.Mode(preferredSourceFilter.Script) <> ""
 
                 If isVapourSynth Then
                     If Not Package.Python.VerifyOK(True) OrElse
@@ -3018,6 +3018,9 @@ Partial Public Class MainForm
         End If
 
         For Each iFilter In p.Script.Filters
+            If iFilter.Category = "Source" AndAlso SourceRoute.Mode(iFilter.Script) <> "" Then
+                iFilter.Script = iFilter.Script.Replace("$FILE", "%source_file%")
+            End If
             If iFilter.Script.Contains("$") Then
                 iFilter.Script = Macro.ExpandGUI(iFilter.Script, True).Value
             End If
