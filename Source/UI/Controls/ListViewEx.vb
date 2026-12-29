@@ -495,11 +495,24 @@ Namespace UI
         End Sub
 
         Sub SortItems()
-            BeginUpdate()
-            Dim sortedItems = Items.OfType(Of ListViewItem).OrderBy(Function(item) item.Text).ToArray
-            Items.Clear()
-            Items.AddRange(sortedItems)
-            EndUpdate()
+            SortItems(Items.OfType(Of ListViewItem).OrderBy(Function(item) item.Text).ToArray())
+        End Sub
+
+        Friend Sub SortItems(sortedItems As ListViewItem())
+            ' EndUpdate raises ItemCheck while only part of the list is accessible.
+            Dim wasBlocked = _blockItemChanged
+            _blockItemChanged = True
+            Try
+                BeginUpdate()
+                Try
+                    Items.Clear()
+                    Items.AddRange(sortedItems)
+                Finally
+                    EndUpdate()
+                End Try
+            Finally
+                _blockItemChanged = wasBlocked
+            End Try
             UpdateControls()
             OnItemsChanged()
         End Sub
@@ -753,7 +766,7 @@ Namespace UI
             If ItemCheckProperty <> "" Then
                 AddHandler ItemCheck, Sub(sender As Object, e2 As ItemCheckEventArgs)
                                           Items(e2.Index).Tag.GetType.GetProperty(ItemCheckProperty).SetValue(Items(e2.Index).Tag, e2.NewValue = CheckState.Checked)
-                                          OnItemsChanged()
+                                          If Not _blockItemChanged Then OnItemsChanged()
                                       End Sub
             End If
         End Sub

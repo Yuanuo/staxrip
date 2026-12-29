@@ -239,7 +239,7 @@ Friend Class JobsForm
         lv.AddItems(AllJobs)
         lv.SelectFirst()
 
-        SetTitle()
+        UpdateControls()
 
         Dim cms As New ContextMenuStripEx()
         cms.Form = Me
@@ -279,7 +279,8 @@ Friend Class JobsForm
         cms.Add("Move Selection To Top", Sub() lv.MoveSelectionTop(), Keys.Control Or Keys.Home, Function() lv.CanMoveUp)
         cms.Add("Move Selection To Bottom", Sub() lv.MoveSelectionBottom(), Keys.Control Or Keys.End, Function() lv.CanMoveDown)
         cms.Add("-")
-        cms.Add("Sort Alphabetically", Sub() lv.SortItems(), Keys.Control Or Keys.Shift Or Keys.S, Function() lv.Items.Count > 1).SetImage(Symbol.Sort)
+        cms.Add("Sort by File Name, Then Template", Sub() SortJobs(templateFirst:=False), Keys.Control Or Keys.Shift Or Keys.S, Function() lv.Items.Count > 1).SetImage(Symbol.Sort)
+        cms.Add("Sort by Template, Then File Name", Sub() SortJobs(templateFirst:=True), Keys.None, Function() lv.Items.Count > 1 AndAlso stb.Text = "").SetImage(Symbol.Sort)
         cms.Add("Remove Selection", Sub() bnRemove.PerformClick(), Keys.Delete, Function() lv.SelectedItems.Count > 0).SetImage(Symbol.Remove)
         cms.Add("Load Selection", Sub() bnLoad.PerformClick(), Keys.Control Or Keys.L, Function() lv.SelectedItems.Count = 1)
 
@@ -311,6 +312,40 @@ Friend Class JobsForm
         If DesignHelp.IsDesignMode Then Exit Sub
 
         BackColor = theme.General.BackColor
+    End Sub
+
+    Private Shared Function GetJobSortKey(job As Job) As (Template As String, FileName As String)
+        ' AddBatchJobEx stores "<file> - <template>" but ends the project path with
+        ' " <template> - <file>.<ext>.srip". Check both in case either name contains " - ".
+        Const separator As String = " - "
+        Dim projectName = job.Path.Base.Base
+        Dim index = job.Name.IndexOf(separator, StringComparison.Ordinal)
+
+        While index >= 0
+            Dim fileName = job.Name.Substring(0, index)
+            Dim template = job.Name.Substring(index + separator.Length)
+
+            If projectName.EndsWith(" " & template & separator & fileName, StringComparison.Ordinal) Then
+                Return (template, fileName)
+            End If
+
+            index = job.Name.IndexOf(separator, index + 1, StringComparison.Ordinal)
+        End While
+
+        Return ("", job.Name)
+    End Function
+
+    Private Sub SortJobs(templateFirst As Boolean)
+        Dim comparer As New StringLogicalComparer()
+        Dim keyedItems = lv.Items.OfType(Of ListViewItem)().
+            Select(Function(item) New With {.Item = item, .Key = GetJobSortKey(DirectCast(item.Tag, Job))})
+
+        ' Job.ToString includes the Joint/Direct group ID, which is only for display.
+        Dim sorted = If(templateFirst,
+                        keyedItems.OrderBy(Function(x) x.Key.Template, comparer).ThenBy(Function(x) x.Key.FileName, comparer),
+                        keyedItems.OrderBy(Function(x) x.Key.FileName, comparer).ThenBy(Function(x) x.Key.Template, comparer))
+
+        lv.SortItems(sorted.Select(Function(x) x.Item).ToArray())
     End Sub
 
     Sub UncheckAll()
@@ -389,8 +424,9 @@ Friend Class JobsForm
                     AllJobs.Insert(index, DirectCast(lv.Items(index).Tag, Job))
                 Next
             Else
-                AllJobs.Clear()
-                AllJobs.AddRange(lv.Items.OfType(Of ListViewItem).Select(Function(x) DirectCast(x.Tag, Job)))
+                Dim snapshot = lv.Items.OfType(Of ListViewItem).Select(Function(x) DirectCast(x.Tag, Job)).ToList()
+                If snapshot.Count <> AllJobs.Count Then Return
+                AllJobs = snapshot
             End If
 
             If Not BlockSave Then SaveJobs()
@@ -416,15 +452,9 @@ Friend Class JobsForm
     End Sub
 
     Sub UpdateControls()
-        bnStart.Enabled = AllJobs.Any(Function(x) x.Active)
-        SetTitle()
-    End Sub
-
-    Sub SetTitle()
-        Dim all = AllJobs.Count
-        Dim filtered = FilteredJobs.Count
-
-        Me.Text = $"Jobs ( {filtered} / {all} ) - {g.DefaultCommands.GetApplicationDetails()}"
+        Dim activeCount = AllJobs.Where(Function(job) job.Active).Count()
+        bnStart.Enabled = activeCount > 0
+        Me.Text = $"Jobs ( {activeCount} / {AllJobs.Count} ) - {g.DefaultCommands.GetApplicationDetails()}"
     End Sub
 
     Private Sub SetJointGroup(group As Boolean, Optional direct As Boolean = False)
@@ -486,7 +516,7 @@ Friend Class JobsForm
         lv.AddItems(FilteredJobs)
         lv.EndUpdate()
         BlockSave = False
-        SetTitle()
+        UpdateControls()
     End Sub
 
     Protected Overrides Sub OnActivated(e As EventArgs)

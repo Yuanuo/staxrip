@@ -300,15 +300,7 @@ Public Class GlobalCommands
 
         If includeName Then sb.Append(Application.ProductName)
         If includeVersion Then
-            sb.Append($" v{version.Major}.{version.Minor}")
-
-            If version.Build > 0 OrElse version.Revision > 0 Then
-                sb.Append($".{version.Build}")
-            End If
-
-            If version.Revision > 0 Then
-                sb.Append($".{version.Revision}")
-            End If
+            sb.Append(" v").Append(Assembly.GetExecutingAssembly().GetCustomAttribute(Of AssemblyInformationalVersionAttribute)().InformationalVersion)
 
             If includeSettingsVersion AndAlso s?.Version IsNot Nothing Then
                 If version.Minor <> s.Version.Minor AndAlso version.Minor <> s.Version.Minor - 1 Then

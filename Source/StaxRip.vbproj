@@ -707,6 +707,24 @@
     <Folder Include="Tools\" />
   </ItemGroup>
   <Import Project="$(MSBuildBinPath)\Microsoft.VisualBasic.targets" />
+  <Target Name="GenerateStaxRipVersion" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <StaxRipBaseVersion>2.52.6</StaxRipBaseVersion>
+      <StaxRipBuildDate Condition="'$(StaxRipBuildDate)' == ''">$([System.DateTime]::Now.ToString('yyyyMMdd'))</StaxRipBuildDate>
+      <DateRevision>$(StaxRipBuildDate.Substring(3))</DateRevision>
+      <NumericRevision>$(DateRevision)</NumericRevision>
+      <NumericRevision Condition="$(DateRevision) &gt; 65534">$(StaxRipBuildDate.Substring(4))</NumericRevision>
+      <VersionSource>$(IntermediateOutputPath)StaxRip.Version.vb</VersionSource>
+    </PropertyGroup>
+    <ItemGroup>
+      <VersionLine Include='&lt;Assembly: System.Reflection.AssemblyVersion("$(StaxRipBaseVersion).$(NumericRevision)")&gt;' />
+      <VersionLine Include='&lt;Assembly: System.Reflection.AssemblyFileVersion("$(StaxRipBaseVersion).$(NumericRevision)")&gt;' />
+      <VersionLine Include='&lt;Assembly: System.Reflection.AssemblyInformationalVersion("$(StaxRipBaseVersion).$(DateRevision)")&gt;' />
+      <Compile Include="$(VersionSource)" />
+      <FileWrites Include="$(VersionSource)" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(VersionSource)" Lines="@(VersionLine)" Overwrite="true" />
+  </Target>
   <PropertyGroup>
     <PreBuildEvent>
     </PreBuildEvent>
