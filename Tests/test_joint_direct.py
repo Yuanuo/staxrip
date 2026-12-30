@@ -12,7 +12,7 @@ import JointEncoder as worker
 
 
 class DirectTests(unittest.TestCase):
-    def reader(self, actual=40, expected=40, stage=0):
+    def reader(self, actual=40, expected=40, stage=0, depth=6):
         spec = dict(ffmpeg="ffmpeg.exe", source="sample.mpg", wave="sample.wav",
                     width=128, height=64, frames=expected, num=25, den=1, field=2)
         with patch.object(worker.subprocess, "Popen") as start:
@@ -20,10 +20,18 @@ class DirectTests(unittest.TestCase):
             proc.stdout = io.BytesIO(b"".join(bytes([i]) * (128 * 64 * 3 // 2)
                                             for i in range(actual)))
             proc.wait.return_value = 0
-            reader = worker.DirectReader(spec, stage)
+            reader = worker.DirectReader(spec, stage, depth)
             self.addCleanup(reader.close)
             self.assertEqual("sample.wav" in start.call_args.args[0], stage == 0)
         return reader
+
+    def test_deep_queue_keeps_oldest_pending_frame(self):
+        reader = self.reader(actual=64, expected=64, depth=32)
+        clip = reader.source()
+        for n in (31, 0, 63, 32):
+            self.assertEqual(set(bytes(clip.get_frame(n)[0])), {n})
+        reader.verify()
+        self.assertLessEqual(len(reader.frames), 40)
 
     def test_order_and_bounded_cache(self):
         for stage in range(2):

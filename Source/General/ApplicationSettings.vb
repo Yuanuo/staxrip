@@ -42,6 +42,7 @@ Public Class ApplicationSettings
     Public eac3toProfiles As List(Of eac3toProfile)
     Public EnableTooltips As Boolean
     Public EncoderProcessPriority As ProcessPriorityClass = ProcessPriorityClass.BelowNormal
+    <Runtime.Serialization.OptionalField> Public JointQueueDepth As Integer
     Public ErrorMessageExtendedByErr As Boolean = False
     Public ErrorMessageTimeout As Integer = 120
     Public EventCommands As List(Of EventCommand)
@@ -133,6 +134,7 @@ Public Class ApplicationSettings
     End Function
 
     Sub Init() Implements ISafeSerialization.Init
+        If JointQueueDepth < 0 OrElse JointQueueDepth > 32 Then JointQueueDepth = 0
         Versions = If(Versions, New Dictionary(Of String, Integer))
 
         If Check(Storage, "Misc", 3) Then

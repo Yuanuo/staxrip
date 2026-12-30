@@ -49,6 +49,14 @@ Partial Public Class MainForm
             n.Field = NameOf(s.ParallelProcsNum)
 
             n = ui.AddNum()
+            n.Text = "Joint encoding queue depth (frames, 0 = Auto)"
+            n.Help = "Use 1–32 frames or 0 for automatic selection by installed RAM. " &
+                     "Up to 16 GiB uses 4 frames, up to 32 GiB uses 8, and larger systems use 16. " &
+                     "Mixed frame rates use the fastest output's timeline."
+            n.Config = {0, 32}
+            n.Field = NameOf(s.JointQueueDepth)
+
+            n = ui.AddNum()
             n.Text = "Timeout error messages on job processing"
             n.Help = "Duration of error messages being shown if an error occures and before the next job shall start."
             n.Config = {-1, 3600, 5, 0}

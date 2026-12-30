@@ -328,10 +328,10 @@ clipname.set_output()" + BR
                 End Try
 
                 If Me.Error <> "" AndAlso IsVapourSynth AndAlso TypeOf Me Is SourceVideoScript AndAlso
-                   SourceRoute.Mode(p.Script.GetFilter("Source")?.Script) = "AutoSource" AndAlso
+                   SourceRoute.PreferNative(SourceRoute.Mode(p.Script.GetFilter("Source")?.Script)) AndAlso
                    code.Contains("core.lsmas.LibavSMASHSource(") AndAlso p.Script.NativeFailurePath <> p.SourceFile Then
                     p.Script.NativeFailurePath = p.SourceFile
-                    Log.WriteLine("AutoSource: LibavSMASHSource failed, retrying FFMS2. " & Me.Error)
+                    Log.WriteLine("LibavSMASHSource failed, retrying FFMS2. " & Me.Error)
                     Synchronize(convertToRGB, comparePath, flipVertical)
                     Return
                 End If

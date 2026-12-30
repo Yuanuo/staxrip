@@ -6,15 +6,6 @@ Imports System.Web.Script.Serialization
 Public Class JointEncoding
     <ThreadStatic> Friend Shared Probe As DirectInput
 
-    Public Shared Function UseSingle(entry As Job) As Boolean
-        If Not File.Exists(entry.Path) Then Return False
-        Dim proj = SafeSerialization.Deserialize(New Project, entry.Path)
-        Return proj.Script.IsVapourSynth AndAlso proj.SourceFiles IsNot Nothing AndAlso proj.SourceFiles.Count = 1 AndAlso
-            (entry.DirectSource OrElse SourceRoute.Mode(proj.Script.GetFilter("Source")?.Script) <> "") AndAlso
-            (TypeOf proj.VideoEncoder Is x264Enc OrElse TypeOf proj.VideoEncoder Is NVEnc) AndAlso
-            Not TypeOf proj.VideoEncoder.Muxer Is NullMuxer
-    End Function
-
     Friend Shared Sub LogReader(input As DirectInput)
         Dim filter = p.Script.GetFilter("Source")
         Dim mode = SourceRoute.Mode(filter?.Script)
@@ -80,6 +71,7 @@ Public Class JointEncoding
         Public Project As Project
         Public ProjectPath As String
         Public Output As String
+        Public ReadOnly StageId As String = Guid.NewGuid().ToString("N")
         Public Target As String
         Public Plan As Object
         Public TwoPass As Boolean
@@ -89,7 +81,13 @@ Public Class JointEncoding
         Public Input As DirectInput
     End Class
 
-    Private Shared Function Capture(item As PreparedJob, direct As DirectInput) As Object
+    Friend Shared Function ResolveQueueDepth(setting As Integer, ramBytes As ULong) As Integer
+        If setting >= 1 AndAlso setting <= 32 Then Return setting
+        Dim gib = Math.Round(ramBytes / 1073741824.0)
+        Return If(gib <= 16, 4, If(gib <= 32, 8, 16))
+    End Function
+
+    Private Shared Function Capture(item As PreparedJob, direct As DirectInput, depth As Integer, autoDepth As Boolean) As Object
         Dim enc = p.VideoEncoder
         If Not p.Script.IsVapourSynth OrElse Not g.CanEncodeVideo() OrElse enc.CanChunkEncode() OrElse
            TypeOf enc.Muxer Is NullMuxer OrElse p.Ranges.Count > 0 Then Return Nothing
@@ -114,6 +112,8 @@ Public Class JointEncoding
         item.TwoPass = commands.Count = 2
         Dim info = p.Script.Info
         Return New With {.direct = direct, .script = script, .path = p.Script.Path, .commands = commands, .output = enc.OutputPath,
+                         .queueDepth = depth, .queueAuto = autoDepth,
+                         .stageId = item.StageId, .encoder = If(TypeOf enc Is NVEnc, "NVEncC", "x264"),
                          .frames = info.FrameCount, .width = info.Width, .height = info.Height,
                          .num = info.FrameRateNum, .den = info.FrameRateDen}
     End Function
@@ -129,6 +129,9 @@ Public Class JointEncoding
         Dim prepared As New List(Of PreparedJob)
         Dim targets As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
         Dim joint = File.Exists(Package.Python.Path)
+        Dim setting = s.JointQueueDepth
+        Dim autoDepth = setting < 1 OrElse setting > 32
+        Dim depth = ResolveQueueDepth(setting, If(autoDepth, My.Computer.Info.TotalPhysicalMemory, 0UL))
         Dim direct As DirectInput = Nothing
         Try
             If joint Then direct = DirectInput.Create(group)
@@ -145,7 +148,7 @@ Public Class JointEncoding
                 Dim item As New PreparedJob With {.Entry = entry, .Project = p, .ProjectPath = g.ProjectPath,
                                                   .Output = p.VideoEncoder.OutputPath, .Target = p.TargetFile,
                                                   .Input = direct}
-                item.Plan = Capture(item, direct)
+                item.Plan = Capture(item, direct, depth, autoDepth)
                 prepared.Add(item)
                 If item.Plan Is Nothing Then
                     joint = False
@@ -198,7 +201,11 @@ Public Class JointEncoding
             For Each pass In {1, 2}
                 Dim passLog = item.Output & $".pass{pass}.log"
                 If File.Exists(passLog) AndAlso File.GetLastWriteTime(passLog) >= started Then
-                    Log.WriteLine(File.ReadLines(passLog).Where(Function(line) line.StartsWith("encoded ") OrElse line.StartsWith("Input Info") OrElse line.StartsWith("Output Info") OrElse line.Contains(" --")).Join(BR))
+                    Log.WriteLine(File.ReadLines(passLog).Where(
+                        Function(line) line.StartsWith("encoded ") OrElse line.StartsWith("encode time ") OrElse
+                            line.StartsWith("Input Info") OrElse line.StartsWith("Output Info") OrElse
+                            line.StartsWith("GPU ") OrElse line.StartsWith("NVENC / CUDA") OrElse
+                            line.StartsWith("Feed pass ") OrElse line.Contains(" --")).Join(BR))
                 End If
             Next
         End If
@@ -286,14 +293,41 @@ Public Class JointEncoding
                 Return proc.ExitCode = 0
             End Using
         Finally
+            ' A forced stop bypasses Python's finally block. Only remove this run's
+            ' unpublished files, never a branch already completed in pass one.
+            For Each item In items
+                CleanupStagedOutput(item.Output, item.StageId)
+            Next
             File.Delete(worker)
             File.Delete(plan)
         End Try
     End Function
+
+    Private Shared Sub CleanupStagedOutput(output As String, stageId As String)
+        Dim staged = Path.Combine(Path.GetDirectoryName(output), "joint-" & stageId & Path.GetExtension(output))
+        For attempt = 1 To 20
+            Try
+                If File.Exists(staged) Then File.Delete(staged)
+                Return
+            Catch ex As IOException When attempt < 20
+                Threading.Thread.Sleep(100)
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                Log.WriteLine("Could not remove incomplete video: " & staged & BR & ex.Message)
+                Return
+            End Try
+        Next
+    End Sub
 End Class
 
 ' Template syntax is lowered before plugin discovery, including the SourceScript used for probing.
 Friend Class SourceRoute
+    ' A single job has no sequential Python reader. Prefer the MOV sample table for DirectSource too.
+    Public Shared Property SingleJob As Boolean
+
+    Public Shared Function PreferNative(request As String) As Boolean
+        Return request = "AutoSource" OrElse (SingleJob AndAlso request = "DirectSource")
+    End Function
+
     Private Const CallPattern As String = "(?m)^[ \t]*clip\s*=\s*(AutoSource|DirectSource)\s*\("
 
     Public Shared Function Mode(script As String) As String
@@ -303,7 +337,7 @@ Friend Class SourceRoute
     Public Shared Function Resolve(script As String) As String
         Dim request = Mode(script)
         If request = "" Then Return If(script, "")
-        Dim native = request = "AutoSource" AndAlso Not String.IsNullOrEmpty(p.SourceFile) AndAlso
+        Dim native = PreferNative(request) AndAlso Not String.IsNullOrEmpty(p.SourceFile) AndAlso
                      p.Script.NativeFailurePath <> p.SourceFile AndAlso p.SourceFile.Ext.EqualsAny("mov", "mp4", "m4v") AndAlso
                      File.Exists(Package.LSmashWorks.Path) AndAlso MediaInfo.GetVideo(p.SourceFile, "FrameRate_Mode") <> "VFR"
         Const args As String = "[ \t]*[rR]?[""'](?:%source_file%|\$FILE)[""'][ \t]*(?:,[ \t]*cachefile[ \t]*=[ \t]*(?<cache>[rR]?""[^""\r\n]*""|[rR]?'[^'\r\n]*')[ \t]*)?\)"

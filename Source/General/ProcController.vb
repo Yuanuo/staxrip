@@ -21,6 +21,7 @@ Public Class ProcController
     Private _projectScriptFrameRate As Double = -1.0
     Private _lastHighlightedText As String = ""
     Private _lastProgressText As String = ""
+    Private _jointStats As String = ""
     Private _lastProgressSet As Date = Date.Now
     Private _triggerWhileProcessing As Boolean = False
     Private _lastTriggerWhileProcessing As Date = Date.Now
@@ -136,7 +137,7 @@ Public Class ProcController
         End If
 
         For Each pc In Procs
-            pc.SetAndHighlightLog(pc.Proc.Log.ToString(), theme)
+            pc.SetAndHighlightLog(pc._jointStats & pc.Proc.Log.ToString(), theme)
         Next
     End Sub
 
@@ -146,6 +147,27 @@ Public Class ProcController
 
     Sub DataReceived(value As String)
         If value = "" Then Exit Sub
+
+        If Proc.HasEncoderChildren Then
+            Const prefix As String = "JOINT_STATS="
+            If value.StartsWith("JOINT_PASS=") Then Return
+            If value.StartsWith(prefix) Then
+                Dim snapshot As String
+                Try
+                    snapshot = New System.Web.Script.Serialization.JavaScriptSerializer().Deserialize(Of String)(value.Substring(prefix.Length))
+                Catch ex As ArgumentException
+                    Return
+                End Try
+                ProcForm.BeginInvoke(New Action(
+                    Sub()
+                        If LogTextBox.IsDisposed Then Return
+                        ' Keep only the latest sample, separate from the saved job log.
+                        _jointStats = snapshot & BR2
+                        LogHandler()
+                    End Sub))
+                Return
+            End If
+        End If
 
         Dim ret = Proc.ProcessData(value)
         If ret.Data = "" Then Exit Sub
@@ -189,7 +211,7 @@ Public Class ProcController
     End Sub
 
     Sub LogHandler()
-        SetAndHighlightLog(Proc.Log.ToString(), ThemeManager.CurrentTheme)
+        SetAndHighlightLog(_jointStats & Proc.Log.ToString(), ThemeManager.CurrentTheme)
     End Sub
 
     Public Sub SetAndHighlightLog(text As String, theme As Theme)

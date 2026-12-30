@@ -494,20 +494,21 @@ Public Class GlobalClass
 
         Try
             Dim group = JointEncoding.Members(jobs.ToArray())
-            Dim useWorker = group.Length > 1 OrElse JointEncoding.UseSingle(group(0))
-            If Not useWorker Then
-                JobManager.ActivateJob(jobPath, False)
-                g.MainForm.OpenProject(jobPath, False)
-            End If
-
             If s.PreventStandby Then
                 PowerRequest.SuppressStandby()
             End If
 
-            If useWorker Then
+            If group.Length > 1 Then
                 JointEncoding.Run(group)
             Else
-                ProcessJob(jobPath)
+                JobManager.ActivateJob(jobPath, False)
+                SourceRoute.SingleJob = True
+                Try
+                    If Not g.MainForm.OpenProject(jobPath, False) Then Throw New AbortException
+                    ProcessJob(jobPath)
+                Finally
+                    SourceRoute.SingleJob = False
+                End Try
             End If
             jobs = JobManager.GetJobs
 

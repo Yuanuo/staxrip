@@ -40,7 +40,7 @@ class Pipeline(unittest.TestCase):
             return worker.main(self.plan)
 
     def test_publish_before_second_pass(self):
-        def encode(jobs, stage, progress):
+        def encode(jobs, stage, progress, started):
             self.assertIn(f"JOINT_PASS={stage+1}", self.log.getvalue())
             self.assertFalse(self.double.exists())
             if stage == 0:
@@ -56,7 +56,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(self.double.read_bytes(), b"double")
 
     def test_empty_first_pass_output_does_not_signal_mux(self):
-        def encode(jobs, stage, progress):
+        def encode(jobs, stage, progress, started):
             Path(jobs[0]["staged"]).touch()
 
         with self.assertRaises(RuntimeError):
@@ -66,7 +66,7 @@ class Pipeline(unittest.TestCase):
         self.assertFalse(list(self.root.glob("joint-*")))
 
     def test_second_pass_failure_preserves_finished_branch(self):
-        def encode(jobs, stage, progress):
+        def encode(jobs, stage, progress, started):
             Path(jobs[0]["staged"]).write_bytes(b"video")
             if stage == 1:
                 raise RuntimeError("second pass failed")
