@@ -272,10 +272,10 @@ def text_file(_name, *args, **kwargs):
     if len(args) <= 2 and len(args) + len(kwargs) == 2 and kwargs.keys() <= {'clip', 'file'}:
         clip = args[0] if args else kwargs.get('clip')
         path = args[1] if len(args) == 2 else kwargs.get('file')
-        # Only use the separately converted layers at tested sizes.
+        # SubText renders at the current clip size. Variable-size clips need native blending.
         if (isinstance(path, str) and path.lower().endswith('.ass')
                 and isinstance(clip, vs.VideoNode) and clip.format is not None
-                and (clip.width, clip.height) in ((1280, 720), (1920, 1080), (3840, 2160))
+                and clip.width > 0 and clip.height > 0
                 and clip.format.id in (vs.YUV420P8, vs.YUV420P10) and clip.fps > 0):
             try:
                 spans = subtitle_spans(Path(path).read_text(encoding='utf-8-sig'), clip.fps, len(clip))

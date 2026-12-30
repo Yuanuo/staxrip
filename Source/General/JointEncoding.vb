@@ -360,18 +360,14 @@ End Class
 Friend Class DirectInput
     Public source, ffmpeg, wave As String
     Public width, height, frames, field As Integer
-    Public num As Integer = 25
-    Public den As Integer = 1
+    Public num, den As Integer
     Public pixel As String = "yuv420p"
     Public vsFormat As String = "YUV420P8"
     Public sarX As Integer = 1
     Public sarY As Integer = 1
     Public props As New Dictionary(Of String, Integer)
 
-    Private Shared Function ProbeContainer(path As String) As DirectInput
-        If Not path.Ext.EqualsAny("mov", "mp4", "m4v", "mkv", "avi", "mxf", "webm") OrElse
-           Not File.Exists(Package.ffprobe.Path) OrElse MediaInfo.GetVideo(path, "Rotation").ToDouble <> 0 Then Return Nothing
-        Const fields = "width,height,pix_fmt,sample_aspect_ratio,nb_frames,r_frame_rate,avg_frame_rate,field_order,color_space,color_range,color_transfer,color_primaries,chroma_location"
+    Private Shared Function ProbeVideo(path As String, fields As String) As Dictionary(Of String, String)
         Dim info As New Dictionary(Of String, String)
         Dim output = ProcessHelp.GetConsoleOutput(Package.ffprobe.Path, $"-v error -select_streams v:0 -show_entries stream={fields} -of default=nw=1 {path.Escape}")
         For Each line In output.Split({Convert.ToChar(13), Convert.ToChar(10)}, StringSplitOptions.RemoveEmptyEntries)
@@ -379,6 +375,15 @@ Friend Class DirectInput
             If pair.Length = 2 Then info(pair(0)) = pair(1)
         Next
         If fields.Split(","c).Any(Function(k) Not info.ContainsKey(k)) Then Return Nothing
+        Return info
+    End Function
+
+    Private Shared Function ProbeContainer(path As String) As DirectInput
+        If Not path.Ext.EqualsAny("mov", "mp4", "m4v", "mkv", "avi", "mxf", "webm") OrElse
+           Not File.Exists(Package.ffprobe.Path) OrElse MediaInfo.GetVideo(path, "Rotation").ToDouble <> 0 Then Return Nothing
+        Const fields = "width,height,pix_fmt,sample_aspect_ratio,nb_frames,r_frame_rate,avg_frame_rate,field_order,color_space,color_range,color_transfer,color_primaries,chroma_location"
+        Dim info = ProbeVideo(path, fields)
+        If info Is Nothing Then Return Nothing
         Dim fmt = Regex.Match(info("pix_fmt"), "^yuv(420|422|444)p(10le|12le)?$")
         If Not fmt.Success OrElse info("r_frame_rate") <> info("avg_frame_rate") Then Return Nothing
         Dim fps = info("avg_frame_rate").Split("/"c)
@@ -448,12 +453,15 @@ Friend Class DirectInput
         If Not path.Ext.EqualsAny("mpg", "mpeg") Then Return ProbeContainer(path)
         If MediaInfo.GetVideoCount(path) <> 1 OrElse MediaInfo.GetGeneral(path, "Format") <> "MPEG-PS" OrElse
            MediaInfo.GetVideo(path, "Format") <> "MPEG Video" OrElse MediaInfo.GetVideo(path, "Format_Version") <> "Version 2" OrElse
-           MediaInfo.GetVideo(path, "FrameRate") <> "25.000" OrElse MediaInfo.GetVideo(path, "PixelAspectRatio") <> "1.000" OrElse
            MediaInfo.GetVideo(path, "ChromaSubsampling") <> "4:2:0" OrElse MediaInfo.GetVideo(path, "BitDepth") <> "8" Then Return Nothing
         Dim result As New DirectInput With {.source = path, .ffmpeg = Package.ffmpeg.Path,
             .width = MediaInfo.GetVideo(path, "Width").ToInt, .height = MediaInfo.GetVideo(path, "Height").ToInt,
             .frames = MediaInfo.GetVideo(path, "FrameCount").ToInt}
-        If result.width <> 1920 OrElse result.height <> 1080 OrElse result.frames <= 0 Then Return Nothing
+        If result.frames <= 0 OrElse Not File.Exists(Package.ffprobe.Path) Then Return Nothing
+        Dim info = ProbeVideo(path, "width,height,pix_fmt,sample_aspect_ratio,r_frame_rate,avg_frame_rate")
+        If info Is Nothing OrElse Not result.CheckMpgGeometry(info) Then Return Nothing
+        If Not result.CheckMpgRate(info("r_frame_rate"), info("avg_frame_rate"),
+                                   MediaInfo.GetVideo(path, "FrameRate").ToDouble) Then Return Nothing
         If MediaInfo.GetVideo(path, "ScanType") <> "Progressive" Then
             Select Case MediaInfo.GetVideo(path, "ScanOrder")
                 Case "TFF"
@@ -464,16 +472,63 @@ Friend Class DirectInput
                     Return Nothing
             End Select
         End If
-        If Not result.CheckTail() Then Return Nothing
+        If Not result.CheckTail(MediaInfo.GetVideo(path, "TimeCode_FirstFrame")) Then Return Nothing
         Return result
+    End Function
+
+    ' The raw pipe has no frame headers. Both readers must agree on the plane sizes.
+    Private Function CheckMpgGeometry(info As Dictionary(Of String, String)) As Boolean
+        If width <= 0 OrElse height <= 0 OrElse width Mod 2 <> 0 OrElse height Mod 2 <> 0 OrElse
+           info("width").ToInt <> width OrElse info("height").ToInt <> height OrElse
+           info("pix_fmt") <> "yuv420p" Then Return False
+
+        ' Preserve the exact sample aspect ratio, including anamorphic sources.
+        Dim sar = info("sample_aspect_ratio").Split(":"c)
+        Dim x, y As Integer
+        If sar.Length <> 2 OrElse Not Integer.TryParse(sar(0), x) OrElse Not Integer.TryParse(sar(1), y) OrElse
+           x <= 0 OrElse y <= 0 Then Return False
+        sarX = x
+        sarY = y
+        Return True
+    End Function
+
+    Private Function CheckMpgRate(rate As String, average As String, reported As Double) As Boolean
+        ' Some MPEG-PS streams have no average. Never infer a rate from duration.
+        If average <> "0/0" AndAlso average <> rate Then Return False
+        Dim parts = rate.Split("/"c)
+        Dim n, d As Integer
+        If parts.Length <> 2 OrElse Not Integer.TryParse(parts(0), n) OrElse Not Integer.TryParse(parts(1), d) OrElse
+           n <= 0 OrElse d <= 0 Then Return False
+        ' MediaInfo reports three decimals. Keep the exact rational for the reader.
+        If Not (Math.Abs(n / d - reported) <= 0.000501) Then Return False
+        num = n
+        den = d
+        Return True
+    End Function
+
+    Private Function TimeCodeFrame(h As Integer, m As Integer, s As Integer, f As Integer, drop As Boolean) As Integer
+        ' MPEG GOP timecodes use a six-bit frame number and nominal integer seconds.
+        Dim nominal = Math.Round(num / den)
+        If nominal < 1 OrElse nominal > 64 OrElse h >= 24 OrElse m >= 60 OrElse s >= 60 OrElse f >= nominal Then Return -1
+        Dim minutes = h * 60 + m
+        Dim index = (minutes * 60 + s) * CInt(nominal) + f
+        If drop Then
+            If (nominal <> 30 AndAlso nominal <> 60) OrElse CLng(num) * 1001 <> CLng(nominal) * 1000 * den Then Return -1
+            Dim skipped = CInt(nominal) \ 15
+            If minutes Mod 10 <> 0 AndAlso s = 0 AndAlso f < skipped Then Return -1
+            index -= skipped * (minutes - minutes \ 10)
+        End If
+        Return index
     End Function
 
     ' MediaInfo can overcount an incomplete final GOP. Check the time code and
     ' picture headers near EOF. The decoder independently verifies the result.
-    Private Function CheckTail() As Boolean
-        Dim start = MediaInfo.GetVideo(source, "TimeCode_FirstFrame").Split(":"c)
-        If start.Length <> 4 OrElse start.Any(Function(v) Not v.IsInt) Then Return False
-        Dim first = ((start(0).ToInt * 60 + start(1).ToInt) * 60 + start(2).ToInt) * 25 + start(3).ToInt
+    Private Function CheckTail(timeCode As String) As Boolean
+        If Not Regex.IsMatch(If(timeCode, ""), "^[0-9]{2}:[0-9]{2}:[0-9]{2}[:;][0-9]{2}$") Then Return False
+        Dim start = timeCode.Split(":"c, ";"c)
+        Dim drop = timeCode.Contains(";")
+        Dim first = TimeCodeFrame(start(0).ToInt, start(1).ToInt, start(2).ToInt, start(3).ToInt, drop)
+        If first < 0 Then Return False
         Using file = IO.File.OpenRead(source)
             Dim size = CInt(Math.Min(file.Length, 8 * 1024 * 1024))
             file.Position = file.Length - size
@@ -485,10 +540,10 @@ Friend Class DirectInput
             Dim i = 0
             While i <= packets.Length - 9
                 If packets(i) = 0 AndAlso packets(i + 1) = 0 AndAlso packets(i + 2) = 1 AndAlso
-                   packets(i + 3) >= &HE0 AndAlso packets(i + 3) <= &HEF AndAlso (packets(i + 6) And &HC0) = &H80 Then
-                    Dim payload = i + 9 + packets(i + 8)
+                   packets(i + 3) >= &HE0 AndAlso packets(i + 3) <= &HEF Then
                     Dim finish = i + 6 + CInt(packets(i + 4)) * 256 + packets(i + 5)
-                    If finish > payload AndAlso finish <= packets.Length Then
+                    Dim payload = VideoPayload(packets, i + 6, finish)
+                    If payload >= 0 AndAlso finish > payload Then
                         Buffer.BlockCopy(packets, payload, b, used, finish - payload)
                         used += finish - payload
                         i = finish
@@ -502,8 +557,9 @@ Friend Class DirectInput
                 If b(i) <> 0 OrElse b(i + 1) <> 0 OrElse b(i + 2) <> 1 Then Continue For
                 If b(i + 3) = &HB8 Then
                     Dim tc = (CInt(b(i + 4)) << 24) Or (CInt(b(i + 5)) << 16) Or (CInt(b(i + 6)) << 8) Or b(i + 7)
-                    Dim seconds = ((tc >> 26) And 31) * 3600 + ((tc >> 20) And 63) * 60 + ((tc >> 13) And 63)
-                    last = seconds * 25 + ((tc >> 7) And 63)
+                    If (tc < 0) <> drop OrElse (tc And &H80000) = 0 Then Return False
+                    last = TimeCodeFrame((tc >> 26) And 31, (tc >> 20) And 63, (tc >> 13) And 63, (tc >> 7) And 63, drop)
+                    If last < 0 Then Return False
                     count = 0
                 ElseIf b(i + 3) = 0 Then
                     Dim kind = (b(i + 5) >> 3) And 7
@@ -514,6 +570,29 @@ Friend Class DirectInput
             frames = last - first + count
             Return True
         End Using
+    End Function
+
+    Private Shared Function VideoPayload(data As Byte(), pos As Integer, finish As Integer) As Integer
+        If finish > data.Length OrElse pos >= finish Then Return -1
+        If (data(pos) And &HC0) = &H80 Then
+            If pos + 3 > finish Then Return -1
+            Return pos + 3 + data(pos + 2)
+        End If
+        ' MPEG-2 video can also be muxed with MPEG-1 PES headers.
+        While pos < finish AndAlso data(pos) = &HFF
+            pos += 1
+        End While
+        If pos < finish AndAlso (data(pos) And &HC0) = &H40 Then pos += 2
+        If pos >= finish Then Return -1
+        Select Case data(pos)
+            Case &HF
+                Return pos + 1
+            Case &H20 To &H2F
+                Return pos + 5
+            Case &H30 To &H3F
+                Return pos + 10
+        End Select
+        Return -1
     End Function
 
     Public Function ProbeScript(code As String) As String

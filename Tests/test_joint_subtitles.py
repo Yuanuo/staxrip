@@ -42,18 +42,27 @@ class SubtitleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'edges.ass'
             path.write_text(header + event('Blur test 043'), encoding='utf-8-sig')
-            for fmt in (vs.YUV420P8, vs.YUV420P10):
-                clip = vs.core.std.BlankClip(width=1280, height=720, format=fmt, length=50,
-                                            fpsnum=25, fpsden=1, color=[77, 124, 136])
-                ref = vs.core.sub.TextFile(clip, str(path))
-                with patch.object(worker, '_cached_subtitles', wraps=worker._cached_subtitles) as cache:
-                    result = worker.text_file('', clip, str(path))
-                    cache.assert_called_once()
-                self.assertNotEqual(bytes(ref.get_frame(0)[0]), bytes(clip.get_frame(0)[0]))
-                for n in (0, 12, 24, 25):
-                    a, b = ref.get_frame(n), result.get_frame(n)
-                    for plane in range(3):
-                        self.assertTrue(bytes(a[plane]) == bytes(b[plane]), (fmt, n, plane))
+            for width, height in ((640, 360), (854, 480), (962, 542), (540, 960),
+                                  (720, 576), (1280, 960), (1920, 1440),
+                                  (1280, 720), (1920, 1080), (3840, 2160)):
+                for fmt in (vs.YUV420P8, vs.YUV420P10):
+                    with self.subTest(size=(width, height), fmt=fmt):
+                        self.check_blend(path, width, height, fmt)
+
+    def check_blend(self, path, width, height, fmt):
+        clip = vs.core.std.BlankClip(width=width, height=height, format=fmt, length=50,
+                                    fpsnum=25, fpsden=1, color=[77, 124, 136])
+        if width == 720:
+            clip = clip.std.SetFrameProps(_SARNum=16, _SARDen=15, _Matrix=5)
+        ref = vs.core.sub.TextFile(clip, str(path))
+        with patch.object(worker, '_cached_subtitles', wraps=worker._cached_subtitles) as cache:
+            result = worker.text_file('', clip, str(path))
+            cache.assert_called_once()
+        self.assertNotEqual(bytes(ref.get_frame(0)[0]), bytes(clip.get_frame(0)[0]))
+        for n in (0, 12, 24, 25):
+            a, b = ref.get_frame(n), result.get_frame(n)
+            for plane in range(3):
+                self.assertTrue(bytes(a[plane]) == bytes(b[plane]), (fmt, n, plane))
 
     def test_optional_trailing_style_blur(self):
         header = HEADER.replace('Encoding', 'Encoding, Blur')
@@ -101,7 +110,7 @@ class SubtitleTests(unittest.TestCase):
     def test_preserve_native_calls_and_errors(self):
         clip = vs.core.std.BlankClip(width=1280, height=720, format=vs.YUV420P8,
                                     fpsnum=25, fpsden=1, length=50)
-        small = clip.std.BlankClip(width=640, height=360)
+        unsupported = clip.std.BlankClip(format=vs.YUV444P8)
         native = Mock(return_value=clip)
         core = SimpleNamespace(sub=SimpleNamespace(TextFile=native))
         with tempfile.TemporaryDirectory() as folder, patch.object(worker.vs, 'core', core):
@@ -110,8 +119,8 @@ class SubtitleTests(unittest.TestCase):
             with patch.object(worker, '_cached_subtitles', side_effect=vs.Error('filter failed')) as cache:
                 worker.text_file('', clip, str(path), blend=False)
                 native.assert_called_once_with(clip, str(path), blend=False)
-                worker.text_file('', small, str(path))
-                native.assert_called_with(small, str(path))
+                worker.text_file('', unsupported, str(path))
+                native.assert_called_with(unsupported, str(path))
                 cache.assert_not_called()
                 self.assertIs(worker.text_file('', clip, str(path)), clip)
                 cache.assert_called_once()
